@@ -48,3 +48,9 @@ Verified center, offset and repeated collisions, side views, debris and reset in
 The 120 Hz simulation uses a 6 kg extinguisher (gameplay estimate) and 2,500 kg/m³ glass. The grip drives a dynamic body. Impact audio uses incoming normal speed at solver contacts. Only real glass contacts trigger debris clinks. Fracture transfer and the grip are tuned approximations. Catch-up is capped at 100 ms per rendered frame.
 
 Run the physics checks with `node --experimental-strip-types --test tests/physics.mjs` on Node 22.6+. Browser diagnostics covered carry, drop, recovery, reset and six alternating throws. All loose shards settled in the final series. Audio event routing was tested without subjective mix calibration.
+
+## Secondary debris fracture
+
+Direct extinguisher strikes at 2.1 m/s or faster can split loose shards of at least 12 cm². Fresh pieces have a 120 ms grace period. Subdivision stops at 192 total pieces per pane. Breaks pair a short shatter and thud at one audio timestamp. Ordinary clinks use debris recordings only. Additional cross-cracks share the attached glass batch.
+
+Browser checks covered gentle and hard drops, subsequent pane damage and reset. Run both suites with Node 22.6+ using `node --experimental-strip-types --test tests/physics.mjs tests/fracture.mjs`.
