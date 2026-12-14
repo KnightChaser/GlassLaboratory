@@ -102,8 +102,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   const darkMetalMat = new THREE.MeshStandardMaterial({
     map: metalColor,
     roughnessMap: metalRough,
-    color: '#646d72',
-    roughness: 0.82,
+    color: '#ecf1f4',
+    roughness: 1,
     metalness: 0.55,
   });
 
@@ -116,10 +116,19 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   const pedestalMat = new THREE.MeshStandardMaterial({
     map: metalColor,
     roughnessMap: metalRough,
-    color: '#83878b',
-    roughness: 0.78,
+    color: '#ffffff',
+    roughness: 1,
     metalness: 0.52,
   });
+
+  // Metal029's albedo is already near black. Blend in the anodized finish
+  // in linear space instead of multiplying by another dark paint color.
+  for (const mat of [darkMetalMat, pedestalMat]) {
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb = diffuseColor.rgb * 0.55 + vec3(0.048, 0.056, 0.063);');
+    };
+  }
 
   const scaleBoxUVs = (geo: THREE.BoxGeometry, x: number, y: number, z: number, tileMeters: number) => {
     const uv = geo.attributes.uv;
@@ -159,7 +168,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     worldTileMeters = 0
   ) => {
     const geo = new THREE.BoxGeometry(w, h, d);
-    const tile = mat === wallMat ? 2.5 : mat === floorMat ? 2.65 : mat === sillMat ? 1.2 : worldTileMeters;
+    const tile = mat === wallMat ? 2.5 : mat === floorMat ? 2.65 : mat === sillMat ? 1.2 :
+      mat === darkMetalMat || mat === pedestalMat ? 1 : worldTileMeters;
     if (tile > 0) {
       scaleBoxUVs(geo, x, y, z, tile);
     }
