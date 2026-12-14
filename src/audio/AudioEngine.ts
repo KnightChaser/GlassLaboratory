@@ -215,6 +215,15 @@ export class AudioEngine {
     for (const clip of [gh1, el, em, eh, ...this.shatterBuffers, ...this.debrisBuffers]) {
       if (!clip) continue;
       const samples = clip.getChannelData(0);
+      // Debris clips contain several hits. Put a prominent one just after the clink fade-in.
+      if (this.debrisBuffers.includes(clip)) {
+        let peak = 0;
+        for (let i = 1; i < samples.length; i++) {
+          if (Math.abs(samples[i]) > Math.abs(samples[peak])) peak = i;
+        }
+        this.onset.set(clip, Math.max(0, peak / clip.sampleRate - 0.022));
+        continue;
+      }
       const first = samples.findIndex(v => Math.abs(v) > 0.018);
       this.onset.set(clip, Math.max(0, first / clip.sampleRate - 0.004));
     }
