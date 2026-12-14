@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { buildCourtyard } from './Courtyard';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 
@@ -28,33 +29,25 @@ export async function loadEnvironment(
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
-  try {
-    const exrLoader = new EXRLoader();
-    const exr = await exrLoader.loadAsync('/assets/env/urban_courtyard_4k.exr');
-    exr.mapping = THREE.EquirectangularReflectionMapping;
-    const envRT = pmrem.fromEquirectangular(exr);
-    scene.environment = envRT.texture;
-    scene.background = exr;
-    scene.backgroundBlurriness = 0.03;
-    scene.environmentIntensity = 0.42;
-    pmrem.dispose();
-  } catch (err) {
-    console.warn('EXR load failed, trying fallback HDRI:', err);
-    try {
-      const loader = new RGBELoader();
-      const hdr = await loader.loadAsync('/assets/sky_1k.hdr');
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const envRT = pmrem.fromEquirectangular(hdr);
-      scene.environment = envRT.texture;
-      scene.background = hdr;
-      scene.backgroundBlurriness = 0.04;
-      scene.environmentIntensity = 0.85;
-      pmrem.dispose();
-    } catch {
-      scene.background = new THREE.Color('#bfd4e6');
-      pmrem.dispose();
-    }
+  const [courtyard, sky] = await Promise.allSettled([
+    new EXRLoader().loadAsync('/assets/env/urban_courtyard_4k.exr'),
+    new RGBELoader().loadAsync('/assets/sky_1k.hdr'),
+  ]);
+  scene.background = new THREE.Color('#bfd4e6');
+  if (sky.status === 'fulfilled') {
+    sky.value.mapping = THREE.EquirectangularReflectionMapping;
+    scene.background = sky.value;
+    scene.backgroundIntensity = 0.62;
   }
+  // Keep the photographed street out of the view, even when the sky fails.
+  const source = courtyard.status === 'fulfilled' ? courtyard.value :
+    sky.status === 'fulfilled' ? sky.value : null;
+  if (source) {
+    scene.environment = pmrem.fromEquirectangular(source).texture;
+    scene.environmentIntensity = 0.56;
+    if (source !== scene.background) source.dispose();
+  }
+  pmrem.dispose();
 }
 
 export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
@@ -225,10 +218,28 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   // Stone/concrete window sill cleanly below the bottom frame
   addBox(WINDOW_SPEC.width + frameT * 2 + 0.14, sillH, 0.34, 0, winBottom - frameT - sillH * 0.5, WINDOW_SPEC.z + 0.01, sillMat);
 
+  // Recessed glazing beads, a narrow seal, and a projecting stone nose.
+  const seal = new THREE.MeshStandardMaterial({ color: '#202528', roughness: 0.78 });
+  const bead = new THREE.MeshStandardMaterial({ color: '#899196', metalness: 0.62, roughness: 0.38 });
+  for (const [mat, width, z] of [[seal, 0.012, -3.228], [bead, 0.018, -3.197]] as const) {
+    const lip = mat === seal ? 0.009 : 0.003;
+    for (const side of [-1, 1]) {
+      addBox(width, WINDOW_SPEC.height, 0.018, side * (winRight + width / 2 - lip),
+        WINDOW_SPEC.centerY, z, mat, false, true, false);
+      addBox(WINDOW_SPEC.width, width, 0.018, 0,
+        WINDOW_SPEC.centerY + side * (WINDOW_SPEC.height / 2 + width / 2 - lip),
+        z, mat, false, true, false);
+    }
+  }
+  addBox(WINDOW_SPEC.width + 0.24, 0.012, 0.12, 0, openBottom - 0.006, -3.13, seal, false, true, false);
+  addBox(WINDOW_SPEC.width + 0.25, 0.034, 0.026, 0, openBottom + 0.023, -3.049, sillMat, false, true, false);
+
   // Baseboards
   addBox(0.03, 0.11, ROOM_BOUNDS.depth, -ROOM_BOUNDS.halfW + 0.015, 0.055, 0, darkMetalMat, false, true, false);
   addBox(0.03, 0.11, ROOM_BOUNDS.depth, ROOM_BOUNDS.halfW - 0.015, 0.055, 0, darkMetalMat, false, true, false);
   addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, ROOM_BOUNDS.halfD - 0.015, darkMetalMat, false, true, false);
+
+  addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, -ROOM_BOUNDS.halfD + 0.015, darkMetalMat, false, true, false);
 
   // Ceiling linear LED fixtures
   const ledMat = new THREE.MeshStandardMaterial({
@@ -261,6 +272,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   physics.addStaticBox(new THREE.Vector3(-7.9, 2.0, -8.45), new THREE.Vector3(0.2, 2.5, 5.0), 'world');
   physics.addStaticBox(new THREE.Vector3(7.9, 2.0, -8.45), new THREE.Vector3(0.2, 2.5, 5.0), 'world');
   physics.addStaticBox(new THREE.Vector3(0, 2.5, -13.25), new THREE.Vector3(8.0, 2.5, 0.2), 'world');
+
+  buildCourtyard(scene);
 
   // Lighting
   const hemi = new THREE.HemisphereLight('#e0edff', '#ffe1bf', 0.88);
