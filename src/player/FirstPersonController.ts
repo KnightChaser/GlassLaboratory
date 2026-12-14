@@ -23,9 +23,7 @@ export class FirstPersonController {
   private pitch = -0.08;
   private isLocked = false;
   private isFallbackActive = false;
-  private isDraggingLook = false;
-  private lastMouseX = 0;
-  private lastMouseY = 0;
+  private lockPending = false;
   private keys = new Set<string>();
 
   private raycaster = new THREE.Raycaster();
@@ -59,56 +57,65 @@ export class FirstPersonController {
   }
 
   public requestLock(): void {
+    this.lockPending = true;
     try {
-      const maybePromise = this.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
-      if (maybePromise && typeof maybePromise.catch === 'function') {
-        maybePromise.catch(() => {
-          this.isFallbackActive = true;
-          this.callbacks.onPointerLockChange?.(true);
-        });
-      }
+      // Some browsers only report failure through pointerlockerror.
+      this.domElement.requestPointerLock()?.catch(this.enableFreeLook);
     } catch {
-      this.isFallbackActive = true;
-      this.callbacks.onPointerLockChange?.(true);
+      this.enableFreeLook();
     }
   }
 
+  private readonly enableFreeLook = (): void => {
+    if (!this.lockPending) return;
+    this.lockPending = false;
+    this.isFallbackActive = true;
+    this.callbacks.onPointerLockChange?.(true);
+  };
+
+  private pause(): void {
+    this.lockPending = false;
+    this.isFallbackActive = false;
+    this.keys.clear();
+    this.isChargingThrow = false;
+    this.throwCharge = 0;
+    this.callbacks.onPointerLockChange?.(false);
+  }
+
   private bindEvents(): void {
+    document.addEventListener('pointerlockerror', this.enableFreeLook);
     document.addEventListener('pointerlockchange', () => {
       this.isLocked = document.pointerLockElement === this.domElement;
       if (!this.isLocked) {
-        this.keys.clear();
-        this.isChargingThrow = false;
-        this.throwCharge = 0;
+        this.pause();
+        return;
       }
-      this.callbacks.onPointerLockChange?.(this.isLocked);
+      this.lockPending = false;
+      this.isFallbackActive = false;
+      this.callbacks.onPointerLockChange?.(true);
+    });
+    window.addEventListener('blur', () => {
+      if (this.isFallbackActive || this.lockPending) this.pause();
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (this.isLocked) {
-        const sensitivity = 0.0021;
-        this.yaw -= e.movementX * sensitivity;
-        this.pitch -= e.movementY * sensitivity;
-        this.pitch = THREE.MathUtils.clamp(this.pitch, -Math.PI * 0.47, Math.PI * 0.47);
-        this.lookLagX = THREE.MathUtils.clamp(this.lookLagX - e.movementX * 0.0005, -0.06, 0.06);
-        this.lookLagY = THREE.MathUtils.clamp(this.lookLagY - e.movementY * 0.0005, -0.05, 0.05);
-        this.updateCameraRotation();
-      } else if (this.isFallbackActive && this.isDraggingLook) {
-        const dx = e.clientX - this.lastMouseX;
-        const dy = e.clientY - this.lastMouseY;
-        this.lastMouseX = e.clientX;
-        this.lastMouseY = e.clientY;
-        const sensitivity = 0.003;
-        this.yaw -= dx * sensitivity;
-        this.pitch -= dy * sensitivity;
-        this.pitch = THREE.MathUtils.clamp(this.pitch, -Math.PI * 0.47, Math.PI * 0.47);
-        this.lookLagX = THREE.MathUtils.clamp(this.lookLagX - dx * 0.0006, -0.06, 0.06);
-        this.lookLagY = THREE.MathUtils.clamp(this.lookLagY - dy * 0.0006, -0.05, 0.05);
-        this.updateCameraRotation();
-      }
+      // Without pointer lock, Alt lets the player recenter at a screen edge.
+      if (!this.isLocked && (!this.isFallbackActive || e.altKey || e.target !== this.domElement)) return;
+      const sensitivity = this.isLocked ? 0.0021 : 0.003;
+      const dx = e.movementX * sensitivity;
+      const dy = e.movementY * sensitivity;
+      this.yaw -= dx;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy, -Math.PI * 0.47, Math.PI * 0.47);
+      this.lookLagX = THREE.MathUtils.clamp(this.lookLagX - dx * 0.23, -0.06, 0.06);
+      this.lookLagY = THREE.MathUtils.clamp(this.lookLagY - dy * 0.23, -0.05, 0.05);
+      this.updateCameraRotation();
     });
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.isFallbackActive) {
+        this.pause();
+        return;
+      }
       this.keys.add(e.code);
 
       if (e.code === 'KeyR') {
@@ -145,11 +152,6 @@ export class FirstPersonController {
       if (e.target instanceof Element && e.target.closest('button')) return;
       if (!this.isLocked && !this.isFallbackActive) return;
 
-      if (this.isFallbackActive && e.button === 0) {
-        this.isDraggingLook = true;
-        this.lastMouseX = e.clientX;
-        this.lastMouseY = e.clientY;
-      }
 
       if (e.button === 0) {
         if (this.extinguisher.isHeld) {
@@ -166,9 +168,6 @@ export class FirstPersonController {
     });
 
     window.addEventListener('mouseup', (e) => {
-      if (this.isFallbackActive && e.button === 0) {
-        this.isDraggingLook = false;
-      }
       if (!this.isLocked && !this.isFallbackActive) return;
       if (e.button === 0 && this.isChargingThrow && this.extinguisher.isHeld) {
         this.throwExtinguisher(this.throwCharge);
@@ -178,7 +177,7 @@ export class FirstPersonController {
     });
 
     window.addEventListener('contextmenu', (e) => {
-      if (this.isLocked) e.preventDefault();
+      if (this.isLocked || (this.isFallbackActive && e.target === this.domElement)) e.preventDefault();
     });
   }
 
