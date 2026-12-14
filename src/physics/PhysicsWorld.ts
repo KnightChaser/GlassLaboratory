@@ -35,6 +35,9 @@ export class PhysicsWorld {
   private constructor(world: RAPIER.World) {
     this.world = world;
     world.timestep = PhysicsWorld.dt;
+    // The glass is only 12 mm thick. Keep stack penetration below a millimeter.
+    world.integrationParameters.normalizedAllowedLinearError = 0.00035;
+    world.integrationParameters.numSolverIterations = 6;
     this.eventQueue = new RAPIER.EventQueue(true);
   }
 

@@ -9,6 +9,7 @@ interface ActiveShard {
   body: RAPIER.RigidBody;
   area: number;
   isStatic: boolean;
+  quiet?: { anchor: THREE.Vector3; orientation: THREE.Quaternion; time: number };
 }
 
 export class GlassWindow {
@@ -235,14 +236,34 @@ export class GlassWindow {
     return this.shardByHandle.get(bodyHandle)?.area ?? 0.03;
   }
 
-  public nudgeShardsNear(playerPos: THREE.Vector3, playerVel: THREE.Vector3, dt: number): void {
+  public updateDebris(playerPos: THREE.Vector3, playerVel: THREE.Vector3, dt: number): void {
     const speed = Math.hypot(playerVel.x, playerVel.z);
-    if (speed < 0.2 || !this.isShattered) return;
+    if (!this.isShattered) return;
 
     for (const s of this.shards) {
       if (s.isStatic) continue;
+      if (speed < 0.2 && s.body.isSleeping()) continue;
       const p = s.body.translation();
       if (p.y > 0.35) continue;
+      // Thin stacks may rock by tiny amounts indefinitely. Only sleep a plate
+      // after a sustained stable pose, never on a single slow frame.
+      if (!s.body.isSleeping()) {
+        const r = s.body.rotation();
+        const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+        const v = s.body.linvel();
+        const w = s.body.angvel();
+        if (Math.hypot(v.x, v.y, v.z) > 0.06 || Math.hypot(w.x, w.y, w.z) > 0.9) {
+          s.quiet = undefined;
+        } else if (!s.quiet || s.quiet.anchor.distanceTo(p) > 0.003 ||
+          Math.abs(s.quiet.orientation.dot(q)) < 0.99985) {
+          s.quiet = { anchor: new THREE.Vector3().copy(p),
+            orientation: q, time: 0 };
+        } else if ((s.quiet.time += dt) >= 1.25) {
+          s.body.sleep();
+          s.quiet = undefined;
+        }
+      }
+      if (speed < 0.2) continue;
       const dx = p.x - playerPos.x;
       const dz = p.z - playerPos.z;
       const dist = Math.hypot(dx, dz);

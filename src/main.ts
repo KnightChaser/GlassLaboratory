@@ -122,7 +122,7 @@ async function bootstrap(): Promise<void> {
     requestAnimationFrame(animate);
     physics.advance((now - lastTime) / 1000, dt => {
       controller.update(dt);
-      glassWindow.nudgeShardsNear(camera.position, controller.playerVel, dt);
+      glassWindow.updateDebris(camera.position, controller.playerVel, dt);
     });
     lastTime = now;
     extinguisher.syncFromPhysics();
