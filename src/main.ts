@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { AudioEngine } from './audio/AudioEngine';
+import { GlassWindow } from './glass/GlassWindow';
+import { PhysicsWorld } from './physics/PhysicsWorld';
+import { FirstPersonController } from './player/FirstPersonController';
+import { FireExtinguisher } from './scene/FireExtinguisher';
+import { buildRoom, loadEnvironment } from './scene/RoomBuilder';
+import './style.css';
+import { HUD } from './ui/HUD';
+
+async function bootstrap(): Promise<void> {
+  const app = document.getElementById('app')!;
+
+  // Renderer
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  app.appendChild(renderer.domElement);
+
+  // Scene & Camera
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 80);
+
+  // Environment HDRI
+  await loadEnvironment(scene, renderer);
+
+  // Physics
+  const physics = await PhysicsWorld.create();
+
+  // Room, Extinguisher, Glass Window
+  buildRoom(scene, physics);
+  const extinguisher = new FireExtinguisher(scene, physics);
+  const glassWindow = new GlassWindow(scene, physics);
+  const audio = new AudioEngine();
+
+  // Physics collision callbacks
+  physics.setCallbacks({
+    onExtinguisherGlassImpact: (impact) => {
+      if (impact.speed >= 2.3 && !glassWindow.isShattered) {
+        glassWindow.shatter(impact.point, impact.speed);
+        audio.playShatter(impact.point, impact.speed);
+      }
+    },
+    onExtinguisherImpact: (impact) => {
+      audio.playExtinguisherImpact(impact.point, impact.speed);
+    },
+    onShardImpact: (shardHandle, impact) => {
+      const area = glassWindow.getShardArea(shardHandle);
+      audio.playShardClink(shardHandle, impact.point, impact.speed, area);
+    },
+  });
+
+  const resetAll = () => {
+    glassWindow.reset();
+    extinguisher.reset();
+    controller.reset();
+  };
+
+  let hud: HUD;
+  const controller = new FirstPersonController(camera, renderer.domElement, extinguisher, {
+    onPickup: () => audio.playPickup(),
+    onThrow: (charge) => audio.playThrow(charge),
+    onReset: resetAll,
+    onToggleMute: () => {
+      const muted = audio.toggleMute();
+      hud.setMuted(muted);
+    },
+    onPointerLockChange: (locked) => {
+      hud.setLocked(locked);
+    },
+  });
+
+  hud = new HUD(
+    app,
+    () => {
+      audio.init();
+      controller.requestLock();
+    },
+    resetAll,
+    () => {
+      audio.init();
+      const muted = audio.toggleMute();
+      hud.setMuted(muted);
+    }
+  );
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Main loop
+  let lastTime = performance.now();
+  function animate(now: number): void {
+    requestAnimationFrame(animate);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    controller.update(dt);
+    physics.step(dt);
+    extinguisher.syncFromPhysics();
+    glassWindow.syncFromPhysics();
+    audio.updateListener(camera);
+    hud.update(
+      controller.isAimingAtExtinguisher,
+      extinguisher.isHeld,
+      controller.isChargingThrow,
+      controller.throwCharge
+    );
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+bootstrap().catch((err) => {
+  console.error('Failed to initialize Glass Laboratory:', err);
+});

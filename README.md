@@ -1,0 +1,33 @@
+# Glass Laboratory
+
+A realistic, playable first-person 3D glass destruction sandbox built with TypeScript, Vite, Three.js, Rapier3D (`@dimforge/rapier3d-compat`), `d3-delaunay`, and the Web Audio API.
+
+## Launch Instructions
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` in a desktop web browser.
+
+For a production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Controls
+
+- **W A S D**: Walk (`Shift` to sprint)
+- **Mouse**: Look around (Pointer Lock, with drag-to-look fallback if Pointer Lock is unavailable)
+- **Click / E**: Pick up the fire extinguisher
+- **Hold Left-Click**: Charge throw & release to throw
+- **Right-Click / G**: Drop gently
+- **R**: Reset the room
+- **M**: Toggle audio mute
+
+## Asset Credits
+
+See [CREDITS.md](./CREDITS.md) for the CC0 HDRI environment map and procedural texture/audio details.
