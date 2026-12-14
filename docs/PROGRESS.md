@@ -21,5 +21,9 @@
   - Upgraded `GlassFracture.ts` with jaggedized polygon edges (`jaggedizePolygon`), 1-segment edge bevels, normalized pane UVs, tighter localized punch-through `holeRadius` (`0.28..0.54m`), and a `1024x640` procedural spiderweb crack `bumpMap` + `roughnessMap` (`createSpiderwebCrackTextures`).
   - Upgraded `GlassWindow.ts` with `attachedShardMat` (applying the spiderweb crack maps to frame-retained remnants), specular green-tinted fractured `edgeMat`, `28` dynamic micro-splinters on impact, and `hitAttachedShard` for secondary damage.
 
+- **Acoustic Realism (Goal 04)**:
+  - Overhauled `AudioEngine.ts` to use 100% recorded samples routed through a `DynamicsCompressorNode` (`-12dB` threshold, `6:1` ratio) and `room_ir.wav` `ConvolverNode`.
+  - Added recorded wooden floor footsteps (`footstep_1..3`), extinguisher handling (`ext_handling.flac`), throw whooshes (`whoosh.mp3`, `whoosh_heavy.mp3`), layered primary/secondary glass shatter (`glass_hit_1.ogg` + `shatter_1..5`), shard clinks (`debris_1..2`, `shatter_4/5` tails), and material-aware extinguisher impacts (wood vs. concrete + broken glass crunch).
+
 ## Known Remaining Items
-- Footstep audio (`walking-on-a-wooden-floor-*.mp3`) is available in the source pack and can be wired to `FirstPersonController` walk cycles in a future pass.
+- Subjective audio balance and loudness should be verified by listening in a desktop browser.

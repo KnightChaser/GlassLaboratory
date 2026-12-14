@@ -7,6 +7,7 @@ export interface ControllerCallbacks {
   onPickup?: () => void;
   onDrop?: () => void;
   onThrow?: (charge: number) => void;
+  onFootstep?: (isSprinting: boolean) => void;
   onReset?: () => void;
   onToggleMute?: () => void;
   onPointerLockChange?: (locked: boolean) => void;
@@ -33,6 +34,7 @@ export class FirstPersonController {
   public throwCharge = 0;
 
   private walkTime = 0;
+  private lastStepIndex = 0;
   private readonly eyeHeight = 1.65;
   private readonly startPos = new THREE.Vector3(-0.2, 1.65, 1.85);
 
@@ -250,6 +252,11 @@ export class FirstPersonController {
         const speed = isSprinting ? 4.8 : 3.0;
         this.camera.position.addScaledVector(move, speed * dt);
         this.walkTime += dt * (isSprinting ? 11 : 7.5);
+        const stepIndex = Math.floor(this.walkTime / Math.PI);
+        if (stepIndex > this.lastStepIndex) {
+          this.lastStepIndex = stepIndex;
+          this.callbacks.onFootstep?.(isSprinting);
+        }
       }
 
       // Clamp inside room

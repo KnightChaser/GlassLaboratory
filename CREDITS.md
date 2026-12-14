@@ -25,8 +25,8 @@
 - **Small Room IR Pack** (`room_ir.wav` — `818243__thesummerblues1984__bathroom-impulse-response-2.wav` from `44023__thesummerblues1984__small-room-ir-pack.zip`)
   - Source: Freesound (`thesummerblues1984`)
   - License: See `_readme_and_license.txt` in original archive.
-- **Glass Shatter & Debris**: `244238__chewiesmissus__glass-smash.wav`, `613879__rangoanimations__window-breaking.mp3`, `dragon-studio-glass-breaking-504033.mp3`, `alexzavesa-breaking-glass-4-468384.mp3`, `alexzavesa-breaking-glass-8-468389.mp3`
-- **Impacts, Whoosh & Room Tone**: `universfield-heavy-object-falling-291096.mp3`, `449955__breviceps__wooden-thud-mono.wav`, `dragon-studio-simple-whoosh-382724.mp3`, `freesound_community-bathroom-room-tone-73553.mp3`
+- **Glass Shatter & Debris**: `244238__chewiesmissus__glass-smash.wav`, `613879__rangoanimations__window-breaking.mp3`, `dragon-studio-glass-breaking-504033.mp3`, `321139__jsbarrett__breaking-glass.wav`, `203368__c_rogers__glass-shattering-hit_01.ogg`, `203377__c_rogers__glass-shattering_05.ogg`, `alexzavesa-breaking-glass-4-468384.mp3`, `alexzavesa-breaking-glass-8-468389.mp3`
+- **Footsteps, Handling, Impacts, Whoosh & Room Tone**: `freesound_community-walking-on-a-wooden-floor-14743.mp3`, `freesound_community-walking-on-a-wooden-floor-32056.mp3`, `freesound_community-walking-on-a-wooden-floor-72830.mp3`, `616295__wwstudioswastaken__dull_thud_01.flac`, `universfield-heavy-object-falling-291096.mp3`, `universfield-object-falling-143024.mp3`, `449955__breviceps__wooden-thud-mono.wav`, `dragon-studio-simple-whoosh-382724.mp3`, `soundreality-whoosh-large-sub-384631.mp3`, `freesound_community-bathroom-room-tone-73553.mp3`
   - Source: User-supplied asset pack (`tempAssetGlassLab`, Freesound / Pixabay community recordings)
   - License: Uncertain / not bundled in archive; verify individual Freesound/Pixabay licenses before commercial redistribution.
 

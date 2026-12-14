@@ -47,11 +47,16 @@ async function bootstrap(): Promise<void> {
     },
     onExtinguisherShardImpact: (shardHandle, impact) => {
       if (glassWindow.hitAttachedShard(shardHandle, impact.point, impact.speed)) {
-        audio.playShatter(impact.point, impact.speed * 0.75);
+        audio.playShatter(impact.point, impact.speed * 0.75, true);
+      } else {
+        const area = glassWindow.getShardArea(shardHandle);
+        audio.playShardClink(shardHandle, impact.point, impact.speed, area);
       }
     },
     onExtinguisherImpact: (impact) => {
-      audio.playExtinguisherImpact(impact.point, impact.speed);
+      const onWood = impact.point.z > -3.2;
+      const nearBrokenGlass = glassWindow.isShattered;
+      audio.playExtinguisherImpact(impact.point, impact.speed, onWood, nearBrokenGlass);
     },
     onShardImpact: (shardHandle, impact) => {
       const area = glassWindow.getShardArea(shardHandle);
@@ -68,7 +73,9 @@ async function bootstrap(): Promise<void> {
   let hud: HUD;
   const controller = new FirstPersonController(camera, renderer.domElement, extinguisher, {
     onPickup: () => audio.playPickup(),
+    onDrop: () => audio.playDrop(),
     onThrow: (charge) => audio.playThrow(charge),
+    onFootstep: (isSprinting) => audio.playFootstep(isSprinting),
     onReset: resetAll,
     onToggleMute: () => {
       const muted = audio.toggleMute();
