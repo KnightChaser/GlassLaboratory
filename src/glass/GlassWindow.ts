@@ -5,6 +5,13 @@ import { ContactShadows } from '../scene/ContactShadows';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
 import { extrude, fracture, Fragment, subdivide, supported } from './GlassFracture';
 
+import { PaneDamage } from './PaneDamage';
+
+const width = WINDOW_SPEC.width - 0.004;
+const height = WINDOW_SPEC.height - 0.004;
+const left = WINDOW_SPEC.centerX - width / 2;
+const bottom = WINDOW_SPEC.centerY - height / 2;
+
 interface ActiveShard {
   mesh: THREE.Mesh;
   body: RAPIER.RigidBody;
@@ -23,6 +30,7 @@ export class GlassWindow {
 
   private intactMesh: THREE.Mesh | null = null;
   private intactBody: RAPIER.RigidBody | null = null;
+  private damageHistory = new PaneDamage(width, height);
   private pattern?: ReturnType<typeof fracture>;
   private readonly attached: THREE.Mesh;
   private readonly cracks = new THREE.LineSegments(
@@ -107,6 +115,29 @@ export class GlassWindow {
     );
   }
 
+  public strike(point: THREE.Vector3, speed: number) {
+    if (this.isShattered) return 'ignored';
+    const local = new THREE.Vector2(point.x - left, point.y - bottom)
+      .clamp(new THREE.Vector2(0.035, 0.035), new THREE.Vector2(width - 0.035, height - 0.035));
+    const result = this.damageHistory.hit(local, speed);
+    if (result === 'break') {
+      this.shatter(point, speed);
+    } else if (result === 'chip' || result === 'crack') {
+      const positions: number[] = [], colors: number[] = [];
+      for (const v of this.damageHistory.lines()) {
+        positions.push(v.x, v.y, WINDOW_SPEC.thickness / 2 + 0.0004);
+        colors.push(0.86, 0.97, 1, 0.7);
+      }
+      this.cracks.geometry.dispose();
+      this.cracks.geometry = new THREE.BufferGeometry();
+      this.cracks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      this.cracks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+      this.cracks.position.set(left, bottom, WINDOW_SPEC.z);
+      if (!this.cracks.parent) this.scene.add(this.cracks);
+    }
+    return result;
+  }
+
   public shatter(worldImpactPoint: THREE.Vector3, impactSpeed: number): void {
     if (this.isShattered) return;
     this.isShattered = true;
@@ -131,7 +162,7 @@ export class GlassWindow {
     const impactU = worldImpactPoint.x - paneLeft;
     const impactV = worldImpactPoint.y - paneBottom;
 
-    this.pattern = fracture(paneW, paneH, new THREE.Vector2(impactU, impactV), impactSpeed);
+    this.pattern = this.damageHistory.pattern ?? fracture(paneW, paneH, new THREE.Vector2(impactU, impactV), impactSpeed);
     for (const f of this.pattern.fragments) {
       const { geometry, hull } = extrude(f, paneW, paneH, WINDOW_SPEC.thickness);
       const mesh = new THREE.Mesh(geometry, [this.glassMat, this.edgeMat]);
@@ -145,7 +176,11 @@ export class GlassWindow {
     }
     this.cracks.position.set(paneLeft, paneBottom, WINDOW_SPEC.z);
     this.scene.add(this.cracks, this.attached);
-    this.damage(worldImpactPoint, impactSpeed);
+    // A distant hit may land on a long plate whose centroid is outside the opening.
+    const hit = new THREE.Vector2(impactU, impactV);
+    const index = this.pattern.fragments.findIndex(f => f.vertices.every((a, i, vs) =>
+      vs[(i + 1) % vs.length].clone().sub(a).cross(hit.clone().sub(a)) >= -1e-7));
+    this.damage(worldImpactPoint, impactSpeed, this.shards[index], false);
   }
 
   public hitAttachedShard(handle: number, point: THREE.Vector3, speed: number): boolean {
@@ -209,9 +244,9 @@ export class GlassWindow {
     return true;
   }
 
-  private damage(point: THREE.Vector3, speed: number, target?: ActiveShard): void {
+  private damage(point: THREE.Vector3, speed: number, target?: ActiveShard, secondary = true): void {
     const { fragments, seams } = this.pattern!;
-    const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61) * (target ? 0.82 : 1);
+    const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61) * (secondary ? 0.82 : 1);
     const loose = new Set<number>();
     this.shards.forEach((s, i) => {
       const p = s.mesh.position;
@@ -315,7 +350,10 @@ export class GlassWindow {
 
   public updateDebris(playerPos: THREE.Vector3, playerVel: THREE.Vector3, dt: number): void {
     const speed = Math.hypot(playerVel.x, playerVel.z);
-    if (!this.isShattered) return;
+    if (!this.isShattered) {
+      this.damageHistory.advance(dt);
+      return;
+    }
 
     for (const s of this.shards) {
       if (s.isStatic) continue;
@@ -392,6 +430,7 @@ export class GlassWindow {
     this.attached.geometry.dispose();
     this.cracks.geometry.dispose();
     this.pattern = undefined;
+    this.damageHistory = new PaneDamage(width, height);
     if (!this.intactMesh) this.createIntactPane();
   }
 }

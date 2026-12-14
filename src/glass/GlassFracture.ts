@@ -132,6 +132,29 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
     const radial = pivot.clone().sub(origin).angle();
     return split(poly, pivot, radial + Math.PI / 2 + random(-0.65, 0.65));
   });
+  return connect(branched, width, height);
+}
+
+export type Pattern = { fragments: Fragment[]; seams: Seam[] };
+
+// Refine an existing region without deleting the boundaries of earlier cracks.
+export function branchAt(pattern: Pattern, hit: Point, width: number, height: number): Pattern {
+  const pieces = pattern.fragments.map(f => f.vertices);
+  const phase = random(0, Math.PI);
+  for (let i = 0; i < 5 && pieces.length < 176; i++) {
+    const angle = phase + i * Math.PI / 5;
+    for (let j = pieces.length - 1; j >= 0 && pieces.length < 176; j--) {
+      const vertices = pieces[j];
+      const bounds = new THREE.Box2().setFromPoints(vertices);
+      if (bounds.distanceToPoint(hit) > 0.12) continue;
+      const halves = split(vertices, hit, angle);
+      if (halves.length === 2) pieces.splice(j, 1, ...halves);
+    }
+  }
+  return connect(pieces, width, height);
+}
+
+function connect(branched: Polygon[], width: number, height: number): Pattern {
   const seams: Seam[] = [];
   const fragments: Fragment[] = branched.map(vertices => {
     return fragment(vertices, width, height);

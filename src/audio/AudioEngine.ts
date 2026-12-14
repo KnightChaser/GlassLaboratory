@@ -207,6 +207,22 @@ export class AudioEngine {
     src.start(now, offset, 0.25);
   }
 
+  public playPaneContact(pos: THREE.Vector3, speed: number, kind: 'tap' | 'chip' | 'crack'): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !this.glassHitBuffer) return;
+    const source = ctx.createBufferSource();
+    source.buffer = this.glassHitBuffer;
+    source.playbackRate.value = kind === 'tap' ? 0.88 : 1.12;
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    const tail = kind === 'tap' ? 0.08 : kind === 'chip' ? 0.15 : 0.32;
+    gain.gain.setValueAtTime(Math.min(0.55, speed * 0.1), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + tail);
+    source.connect(gain).connect(this.createPanner(pos));
+    source.start(now);
+    source.stop(now + tail);
+  }
+
   public playShatter(pos: THREE.Vector3, impactSpeed: number, isSecondary = false): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;

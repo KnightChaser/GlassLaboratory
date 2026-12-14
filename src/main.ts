@@ -43,10 +43,9 @@ async function bootstrap(): Promise<void> {
   // Physics collision callbacks
   physics.setCallbacks({
     onExtinguisherGlassImpact: (impact) => {
-      if (impact.speed >= 2.3 && !glassWindow.isShattered) {
-        glassWindow.shatter(impact.point, impact.speed);
-        audio.playShatter(impact.point, impact.speed);
-      }
+      const result = glassWindow.strike(impact.point, impact.speed);
+      if (result === 'break') audio.playShatter(impact.point, impact.speed);
+      else if (result !== 'ignored') audio.playPaneContact(impact.point, impact.speed, result);
     },
     onExtinguisherShardImpact: (shardHandle, impact) => {
       const { point, speed } = impact;
