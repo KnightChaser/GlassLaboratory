@@ -21,10 +21,10 @@ export class GlassWindow {
   private readonly glassMat: THREE.MeshPhysicalMaterial;
   private readonly shardFaceMat: THREE.MeshPhysicalMaterial;
   private readonly edgeMat: THREE.MeshPhysicalMaterial;
+  private readonly attachedShardMat: THREE.MeshPhysicalMaterial;
 
   private intactMesh: THREE.Mesh | null = null;
   private intactBody: RAPIER.RigidBody | null = null;
-  private attachedShardMat: THREE.MeshPhysicalMaterial | null = null;
   private crackTextures: SpiderwebTextures | null = null;
   private shards: ActiveShard[] = [];
   private shardByHandle = new Map<number, ActiveShard>();
@@ -80,6 +80,26 @@ export class GlassWindow {
       envMapIntensity: 2.0,
     });
 
+    const placeholderTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+    placeholderTex.needsUpdate = true;
+
+    this.attachedShardMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff',
+      transmission: 0.92,
+      ior: 1.52,
+      thickness: 0.014,
+      roughness: 0.14,
+      roughnessMap: placeholderTex,
+      bumpMap: placeholderTex,
+      bumpScale: 0.015,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      metalness: 0.0,
+      envMapIntensity: 2.2,
+      attenuationColor: new THREE.Color('#c8e8dc'),
+      attenuationDistance: 0.4,
+    });
+
     this.createIntactPane();
   }
 
@@ -133,22 +153,9 @@ export class GlassWindow {
     const impactV = worldImpactPoint.y - paneBottom;
 
     this.crackTextures = createSpiderwebCrackTextures(paneW, paneH, impactU, impactV);
-    this.attachedShardMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      transmission: 0.92,
-      ior: 1.52,
-      thickness: 0.014,
-      roughness: 0.14,
-      roughnessMap: this.crackTextures.roughnessMap,
-      bumpMap: this.crackTextures.bumpMap,
-      bumpScale: 0.015,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      metalness: 0.0,
-      envMapIntensity: 2.2,
-      attenuationColor: new THREE.Color('#c8e8dc'),
-      attenuationDistance: 0.4,
-    });
+    this.attachedShardMat.roughnessMap = this.crackTextures.roughnessMap;
+    this.attachedShardMat.bumpMap = this.crackTextures.bumpMap;
+    this.attachedShardMat.needsUpdate = true;
 
     const specs = generateGlassShards(
       paneW,
@@ -212,8 +219,8 @@ export class GlassWindow {
       this.shardByHandle.set(body.handle, shard);
     }
 
-    // Spawn 28 tiny micro-splinters right at the impact point
-    const splinterCount = 28;
+    // Spawn 14 tiny micro-splinters right at the impact point
+    const splinterCount = 14;
     for (let i = 0; i < splinterCount; i++) {
       const s = 0.012 + Math.random() * 0.018;
       const shape = new THREE.Shape();
@@ -365,10 +372,6 @@ export class GlassWindow {
     this.shardByHandle.clear();
     this.isShattered = false;
 
-    if (this.attachedShardMat) {
-      this.attachedShardMat.dispose();
-      this.attachedShardMat = null;
-    }
     if (this.crackTextures) {
       this.crackTextures.bumpMap.dispose();
       this.crackTextures.roughnessMap.dispose();

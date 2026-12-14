@@ -52,8 +52,8 @@ export function createSpiderwebCrackTextures(
   impactU: number,
   impactV: number
 ): SpiderwebTextures {
-  const w = 1024;
-  const h = 640;
+  const w = 512;
+  const h = 320;
 
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = w;
@@ -130,7 +130,7 @@ export function createSpiderwebCrackTextures(
   }
 
   // 7 irregular concentric fracture rings
-  const ringRadiiPx = [55, 95, 145, 210, 290, 390, 510];
+  const ringRadiiPx = [28, 48, 72, 105, 145, 195, 255];
   for (const rPx of ringRadiiPx) {
     const segs = 26;
     for (let s = 0; s < segs; s++) {
@@ -180,14 +180,14 @@ export function generateGlassShards(
 
   points.push([clampU, clampV]);
 
-  const rayCount = 14;
+  const rayCount = 12;
   const baseAngle = Math.random() * Math.PI * 2;
   const rays: number[] = [];
   for (let r = 0; r < rayCount; r++) {
     rays.push(baseAngle + (r / rayCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.2);
   }
 
-  const ringRadii = [0.04, 0.095, 0.18, 0.30, 0.48, 0.76, 1.15];
+  const ringRadii = [0.045, 0.11, 0.22, 0.42, 0.78];
   for (const baseR of ringRadii) {
     for (const rayAngle of rays) {
       const a = rayAngle + (Math.random() - 0.5) * 0.14;

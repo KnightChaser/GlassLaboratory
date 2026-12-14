@@ -179,27 +179,27 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     return mesh;
   };
 
-  // Floor
-  addBox(ROOM_BOUNDS.width, 0.2, ROOM_BOUNDS.depth, 0, -0.1, 0, floorMat, false, true, true);
+  // Floor (extended past walls to prevent corner light leaks)
+  addBox(ROOM_BOUNDS.width + 0.52, 0.2, ROOM_BOUNDS.depth + 0.52, 0, -0.1, -0.06, floorMat, false, true, true);
 
-  // Ceiling
+  // Ceiling (extended past walls to prevent corner light leaks)
   addBox(
-    ROOM_BOUNDS.width,
+    ROOM_BOUNDS.width + 0.52,
     0.2,
-    ROOM_BOUNDS.depth,
+    ROOM_BOUNDS.depth + 0.52,
     0,
     ROOM_BOUNDS.height + 0.1,
-    0,
+    -0.06,
     ceilingMat,
     false,
     true,
     true
   );
 
-  // Left, Right, Back walls
-  addBox(0.24, ROOM_BOUNDS.height, ROOM_BOUNDS.depth, -ROOM_BOUNDS.halfW - 0.12, ROOM_BOUNDS.height * 0.5, 0, wallMat);
-  addBox(0.24, ROOM_BOUNDS.height, ROOM_BOUNDS.depth, ROOM_BOUNDS.halfW + 0.12, ROOM_BOUNDS.height * 0.5, 0, wallMat);
-  addBox(ROOM_BOUNDS.width, ROOM_BOUNDS.height, 0.24, 0, ROOM_BOUNDS.height * 0.5, ROOM_BOUNDS.halfD + 0.12, wallMat);
+  // Left, Right, Back walls (extended in Z to overlap front/back walls cleanly)
+  addBox(0.24, ROOM_BOUNDS.height, ROOM_BOUNDS.depth + 0.52, -ROOM_BOUNDS.halfW - 0.12, ROOM_BOUNDS.height * 0.5, -0.06, wallMat);
+  addBox(0.24, ROOM_BOUNDS.height, ROOM_BOUNDS.depth + 0.52, ROOM_BOUNDS.halfW + 0.12, ROOM_BOUNDS.height * 0.5, -0.06, wallMat);
+  addBox(ROOM_BOUNDS.width + 0.48, ROOM_BOUNDS.height, 0.24, 0, ROOM_BOUNDS.height * 0.5, ROOM_BOUNDS.halfD + 0.12, wallMat);
 
   // Front wall around the window rough opening (outer perimeter of frame + sill)
   const frameT = 0.055;
@@ -295,8 +295,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   sun.shadow.camera.right = 4.8;
   sun.shadow.camera.top = 4.8;
   sun.shadow.camera.bottom = -4.8;
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.018;
+  sun.shadow.bias = -0.00025;
+  sun.shadow.normalBias = 0.008;
   sun.shadow.radius = 2.5;
   scene.add(sun);
   scene.add(sun.target);

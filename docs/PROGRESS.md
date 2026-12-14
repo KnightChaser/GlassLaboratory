@@ -28,6 +28,11 @@
   - Tuned extinguisher (`density: 4.2`, `friction: 0.68`, `restitution: 0.12`, `angularDamping: 0.45`) and shard (`friction: 0.65`, `restitution: 0.14`) physics in `PhysicsWorld.ts`, and added exterior terrace boundary colliders in `RoomBuilder.ts`.
   - Added weighted spring-damped carry with look-inertia lag, inherited player velocity + forward-pitch tumble on throw, and `F`-key / `[F] Retrieve` extinguisher recovery in `FirstPersonController.ts`, `HUD.ts`, and `main.ts`.
   - Added `nudgeShardsNear` in `GlassWindow.ts` so walking over settled indoor shards gently disturbs them.
+- **Integrated Polish (Goal 06)**:
+  - Pre-allocated `attachedShardMat` in `GlassWindow.ts`, called `renderer.compile(scene, camera)` in `main.ts`, and optimized spiderweb crack texture (`512x320`) + shard count (`~65` + `14` micro-splinters) to eliminate the shatter shader hitch.
+  - Added a compound square base cuboid collider to `createExtinguisherBody` in `PhysicsWorld.ts` so the extinguisher's rectangular stand never clips into floors or walls.
+  - Extended floor, ceiling, and side walls in `RoomBuilder.ts` and tightened `sun.shadow.bias` / `normalBias` to eliminate corner light-leak seams.
 
 ## Known Remaining Items
 - Subjective audio balance and loudness should be verified by listening in a desktop browser.
+- A faint 1px shadow-bias seam can still appear at the rear-right upper wall corner under certain angles.

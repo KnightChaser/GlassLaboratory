@@ -37,6 +37,9 @@ async function bootstrap(): Promise<void> {
   const glassWindow = new GlassWindow(scene, physics);
   const audio = new AudioEngine();
 
+  // Pre-compile all shaders to avoid any hitch on first glass shatter
+  renderer.compile(scene, camera);
+
   // Physics collision callbacks
   physics.setCallbacks({
     onExtinguisherGlassImpact: (impact) => {

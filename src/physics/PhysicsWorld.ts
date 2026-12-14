@@ -76,6 +76,17 @@ export class PhysicsWorld {
     const collider = this.world.createCollider(cylDesc, body);
     this.colliderTags.set(collider.handle, 'extinguisher');
     this.colliderToBody.set(collider.handle, body);
+
+    // Compound square base cradle collider so the rectangular stand never clips into floors/walls
+    const baseDesc = RAPIER.ColliderDesc.cuboid(0.115, 0.045, 0.115)
+      .setTranslation(0, -0.205, 0)
+      .setDensity(2.0)
+      .setFriction(0.72)
+      .setRestitution(0.1)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    const baseCol = this.world.createCollider(baseDesc, body);
+    this.colliderTags.set(baseCol.handle, 'extinguisher');
+    this.colliderToBody.set(baseCol.handle, body);
     return body;
   }
 
