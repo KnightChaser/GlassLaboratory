@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { EXTINGUISHER_MASS, GLASS_DENSITY, PhysicsWorld } from '../physics/PhysicsWorld';
+import { ContactShadows } from '../scene/ContactShadows';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
 import { extrude, fracture, Fragment, subdivide, supported } from './GlassFracture';
 
@@ -14,6 +15,7 @@ interface ActiveShard {
 }
 
 export class GlassWindow {
+  private readonly shadows: ContactShadows;
   private readonly scene: THREE.Scene;
   private readonly physics: PhysicsWorld;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
@@ -33,6 +35,7 @@ export class GlassWindow {
   public isShattered = false;
 
   constructor(scene: THREE.Scene, physics: PhysicsWorld) {
+    this.shadows = new ContactShadows(scene, 192);
     this.scene = scene;
     this.physics = physics;
 
@@ -46,7 +49,7 @@ export class GlassWindow {
       transmission: 0.992,
       ior: 1.52,
       thickness: WINDOW_SPEC.thickness,
-      roughness: 0.095,
+      roughness: 0.045,
       roughnessMap: smudgeTex,
       specularIntensity: 0.94,
       metalness: 0.0,
@@ -55,9 +58,18 @@ export class GlassWindow {
       attenuationDistance: 1.6,
     });
 
+    // Flat 12 mm panes need little blur. Sample the existing transmission
+    // buffer once, avoiding the wide bicubic filter on fine facade details.
+    this.glassMat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_pars_fragment>',
+        THREE.ShaderChunk.transmission_pars_fragment.replace(
+          'textureBicubic( transmissionSamplerMap, fragCoord.xy, lod )',
+          'textureLod( transmissionSamplerMap, fragCoord.xy, lod )'));
+    };
+
     this.edgeMat = new THREE.MeshPhysicalMaterial({
-      color: '#d4ebe3',
-      transmission: 0.79,
+      color: '#c4e0d8',
+      transmission: 0.72,
       thickness: 0.032,
       ior: 1.52,
       roughness: 0.16,
@@ -347,16 +359,27 @@ export class GlassWindow {
   }
 
   public syncFromPhysics(): void {
+    this.shadows.clear();
+    const axis = new THREE.Vector3();
     for (const s of this.shards) {
       if (s.isStatic) continue;
       const t = s.body.translation();
       const r = s.body.rotation();
       s.mesh.position.set(t.x, t.y, t.z);
       s.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+      if (t.y < 0.085) {
+        const { vertices, center, area } = s.shape;
+        const end = vertices.reduce((a, b) => a.distanceToSquared(center) > b.distanceToSquared(center) ? a : b);
+        axis.set(end.x - center.x, end.y - center.y, 0).applyQuaternion(s.mesh.quaternion);
+        const length = Math.max(Math.sqrt(area), 1.7 * Math.hypot(axis.x, axis.z));
+        this.shadows.add(s.mesh.position, 0, length * 1.6, area / length * 2.1,
+          Math.atan2(axis.z, axis.x), 0.29 * (1 - THREE.MathUtils.smoothstep(t.y, 0.006, 0.085)));
+      }
     }
   }
 
   public reset(): void {
+    this.shadows.clear();
     for (const s of this.shards) {
       this.scene.remove(s.mesh);
       s.mesh.geometry.dispose();

@@ -68,7 +68,7 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     normalScale: new THREE.Vector2(strength, strength),
     roughnessMap: loadTex('/assets/textures/' + name + '_rough.jpg', 1, 1, false),
   });
-  const concrete = surface('concrete', 0.6);
+  const concrete = surface('concrete', 0.32);
   const metalColor = loadTex('/assets/textures/metal_color.png', 1, 1, true);
   const metalRough = loadTex('/assets/textures/metal_rough.png', 1, 1, false);
 
@@ -80,6 +80,23 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     roughness: 0.9,
     metalness: 0.0,
   });
+
+  // Approximate short-range occlusion at the room's fixed wall junctions.
+  // Exclude the surface's own axis to keep broad faces evenly illuminated.
+  for (const mat of [wallMat, floorMat, ceilingMat]) {
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec3 roomPosition; varying vec3 roomAxis;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          roomPosition = (modelMatrix * vec4(position, 1.)).xyz;
+          roomAxis = abs(normal);`);
+      shader.fragmentShader = 'varying vec3 roomPosition; varying vec3 roomAxis;\n' +
+        shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+          vec3 gap = vec3(3.6, 1.65, 3.2) - abs(roomPosition - vec3(0.,1.65,0.));
+          vec3 occlusion = (1. - roomAxis) * exp(-max(gap, vec3(0.)) * 6.);
+          reflectedLight.indirectDiffuse *= 1. - 0.32 * min(1.6, dot(occlusion, vec3(1.)));`);
+    };
+  }
+  wallMat.shadowSide = THREE.DoubleSide;
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
     map: metalColor,
@@ -257,9 +274,13 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   // Exterior terrace & architectural backdrop beyond the window
   const exteriorDeckMat = new THREE.MeshStandardMaterial({
     ...concrete,
-    color: '#a8acb2',
+    color: '#c6cbd0',
     roughness: 1,
   });
+  exteriorDeckMat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.50, 1.0, roughnessFactor);');
+  };
   addBox(16, 0.2, 10, 0, -0.1, -8.45, exteriorDeckMat, false, true, true, 3.0);
   // Low exterior parapet + coping + balcony railing
   addBox(16, 0.65, 0.25, 0, 0.325, -13.2, exteriorDeckMat, true, true, true, 3.0);
@@ -276,11 +297,11 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   buildCourtyard(scene);
 
   // Lighting
-  const hemi = new THREE.HemisphereLight('#e0edff', '#ffe1bf', 0.88);
+  const hemi = new THREE.HemisphereLight('#e0edff', '#ffe6ca', 0.69);
   scene.add(hemi);
 
   // Sunlight streaming through the window
-  const sun = new THREE.DirectionalLight('#fff1da', 2.75);
+  const sun = new THREE.DirectionalLight('#fff1da', 3.2);
   sun.position.set(4.5, 6.8, -9.5);
   sun.target.position.set(-0.4, 0.0, 0.4);
   sun.castShadow = true;
@@ -292,7 +313,7 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   sun.shadow.camera.top = 4.8;
   sun.shadow.camera.bottom = -4.8;
   sun.shadow.bias = -0.00025;
-  sun.shadow.normalBias = 0.008;
+  sun.shadow.normalBias = 0.003;
   sun.shadow.radius = 3;
   scene.add(sun);
   scene.add(sun.target);

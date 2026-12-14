@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { ContactShadows } from './ContactShadows';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createExtinguisherLabelTexture, createPressureGaugeTexture } from './Textures';
@@ -8,9 +9,11 @@ export class FireExtinguisher {
   public readonly group: THREE.Group;
   public readonly body: RAPIER.RigidBody;
   public readonly initialPosition = new THREE.Vector3(1.05, 0.295, -0.85);
+  private readonly shadow: ContactShadows;
   public isHeld = false;
 
   constructor(scene: THREE.Scene, physics: PhysicsWorld) {
+    this.shadow = new ContactShadows(scene, 1);
     this.group = new THREE.Group();
     this.group.position.copy(this.initialPosition);
     scene.add(this.group);
@@ -245,6 +248,14 @@ export class FireExtinguisher {
     const r = this.body.rotation();
     this.group.position.set(t.x, t.y, t.z);
     this.group.quaternion.set(r.x, r.y, r.z, r.w);
+    this.shadow.clear();
+    const onStand = Math.abs(t.x - this.initialPosition.x) < 0.23 && Math.abs(t.z - this.initialPosition.z) < 0.23;
+    const floor = onStand ? 0.04 : 0;
+    const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(this.group.quaternion);
+    const tilt = Math.hypot(axis.x, axis.z);
+    const gap = t.y - floor - 0.25 * Math.abs(axis.y) - 0.10 * tilt;
+    this.shadow.add(this.group.position, floor, 0.45 + 0.45 * tilt, 0.44,
+      Math.atan2(axis.z, axis.x), 0.65 * (1 - THREE.MathUtils.smoothstep(gap, 0, 0.3)));
   }
 
   public reset(): void {
