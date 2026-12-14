@@ -195,15 +195,42 @@ export function supported(fragments: Fragment[], loose: Set<number>): Set<number
 }
 
 export function extrude(f: Fragment, width: number, height: number, thickness: number) {
-  const outline = f.vertices.map(p => p.clone().sub(f.center));
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(outline), {
-    depth: thickness, bevelEnabled: false,
-  });
-  geometry.translate(0, 0, -thickness / 2);
-  const { position, uv } = geometry.attributes;
-  for (let k = 0; k < position.count; k++) {
-    uv.setXY(k, (position.getX(k) + f.center.x) / width, (position.getY(k) + f.center.y) / height);
+  // All cuts preserve convex winding. A triangle fan avoids path sampling,
+  // triangulation and intermediate bevel data for each small polygon.
+  const n = f.vertices.length;
+  const faces = 6 * (n - 2);
+  const count = faces + n * 6;
+  const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const normals = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+  const hull = new Float32Array(n * 6);
+  const half = thickness / 2;
+  let cursor = 0;
+  function vertex(i: number, side: number, nx = 0, ny = 0, nz = side) {
+    const p = f.vertices[i];
+    positions.setXYZ(cursor, p.x - f.center.x, p.y - f.center.y, side * half);
+    normals.setXYZ(cursor, nx, ny, nz);
+    uv.setXY(cursor++, p.x / width, p.y / height);
   }
-  const hull = new Float32Array(outline.flatMap(({ x, y }) => [x, y, -thickness / 2, x, y, thickness / 2]));
+  for (let i = 1; i < n - 1; i++) {
+    vertex(0, 1); vertex(i, 1); vertex(i + 1, 1);
+    vertex(0, -1); vertex(i + 1, -1); vertex(i, -1);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const a = f.vertices[i], b = f.vertices[j];
+    const x = a.x - f.center.x, y = a.y - f.center.y;
+    hull.set([x, y, -half, x, y, half], i * 6);
+    const length = a.distanceTo(b);
+    const nx = (b.y - a.y) / length, ny = (a.x - b.x) / length;
+    vertex(i, -1, nx, ny, 0); vertex(j, -1, nx, ny, 0); vertex(j, 1, nx, ny, 0);
+    vertex(i, -1, nx, ny, 0); vertex(j, 1, nx, ny, 0); vertex(i, 1, nx, ny, 0);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('normal', normals);
+  geometry.setAttribute('uv', uv);
+  geometry.addGroup(0, faces, 0);
+  geometry.addGroup(faces, count - faces, 1);
   return { geometry, hull };
 }
