@@ -36,3 +36,9 @@
 ## Known Remaining Items
 - Subjective audio balance and loudness should be verified by listening in a desktop browser.
 - A faint 1px shadow-bias seam can still appear at the rear-right upper wall corner under certain angles.
+
+## Goal 07 — Fracture coherence
+
+Radial and transverse cuts define the glass meshes, crack highlights, colliders and support graph. Each hit releases nearby pieces and any glass disconnected from the frame. Attached glass renders in a batch. Loose shards retain the pane material and 12 mm thickness.
+
+Verified center, offset and repeated collisions, side views, debris and reset in the browser. Checked area and seam coverage across 300 randomized panes. Later impacts release existing pieces without subdividing them. Support uses connectivity without simulating stress or fatigue.
