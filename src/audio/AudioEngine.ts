@@ -489,9 +489,14 @@ export class AudioEngine {
       color.Q.value = surface === 'metal' ? 4 : 0.85;
       color.gain.value = material.color;
       const g = this.ctx.createGain();
-      g.gain.value = vol;
+      // Fade the recorded secondary rattles. Subsequent bounces have their own contacts.
+      const tail = surface === 'metal' ? 0.48 : surface === 'wood' ? 0.26 : 0.34;
+      g.gain.setValueAtTime(vol, now);
+      g.gain.setValueAtTime(vol, now + 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, now + tail);
       src.connect(color).connect(g).connect(panner);
       src.start(now, this.onset.get(buf));
+      src.stop(now + tail);
     }
   }
 
