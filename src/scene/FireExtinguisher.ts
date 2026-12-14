@@ -222,6 +222,24 @@ export class FireExtinguisher {
     return root;
   }
 
+  public followGrip(target: THREE.Vector3, orientation: THREE.Quaternion, dt: number): void {
+    const b = this.body;
+    const velocity = new THREE.Vector3().copy(b.linvel());
+    const correction = target.clone().sub(b.translation()).multiplyScalar(15).clampLength(0, 6);
+    // Limit pickup acceleration, compensate gravity and leave collision response to Rapier.
+    correction.sub(velocity).multiplyScalar(1 - Math.exp(-44 * dt)).clampLength(0, 52 * dt);
+    correction.y += 9.81 * dt;
+    b.applyImpulse(correction.multiplyScalar(b.mass()), true);
+
+    const q = b.rotation();
+    const error = orientation.clone().multiply(new THREE.Quaternion(q.x, q.y, q.z, q.w).invert());
+    const axis = new THREE.Vector3(error.x, error.y, error.z);
+    const angle = 2 * Math.atan2(axis.length(), Math.abs(error.w));
+    axis.normalize().multiplyScalar((error.w < 0 ? -1 : 1) * Math.min(9, 14 * angle));
+    const spin = new THREE.Vector3().copy(b.angvel());
+    b.setAngvel(spin.lerp(axis, 1 - Math.exp(-38 * dt)), true);
+  }
+
   public syncFromPhysics(): void {
     const t = this.body.translation();
     const r = this.body.rotation();
@@ -231,7 +249,6 @@ export class FireExtinguisher {
 
   public reset(): void {
     this.isHeld = false;
-    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setTranslation(
       { x: this.initialPosition.x, y: this.initialPosition.y, z: this.initialPosition.z },
       true

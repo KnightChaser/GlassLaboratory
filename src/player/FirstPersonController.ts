@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { FireExtinguisher } from '../scene/FireExtinguisher';
 import { ROOM_BOUNDS } from '../scene/RoomBuilder';
@@ -38,8 +37,6 @@ export class FirstPersonController {
   private lastStepIndex = 0;
   private readonly eyeHeight = 1.65;
   private readonly startPos = new THREE.Vector3(-0.2, 1.65, 1.85);
-  private readonly heldPos = new THREE.Vector3();
-  private readonly heldQuat = new THREE.Quaternion();
   public readonly playerVel = new THREE.Vector3();
   private lookLagX = 0;
   private lookLagY = 0;
@@ -145,6 +142,7 @@ export class FirstPersonController {
     });
 
     window.addEventListener('mousedown', (e) => {
+      if (e.target instanceof Element && e.target.closest('button')) return;
       if (!this.isLocked && !this.isFallbackActive) return;
 
       if (this.isFallbackActive && e.button === 0) {
@@ -191,11 +189,7 @@ export class FirstPersonController {
 
   private pickUp(): void {
     this.extinguisher.isHeld = true;
-    const t = this.extinguisher.body.translation();
-    const r = this.extinguisher.body.rotation();
-    this.heldPos.set(t.x, t.y, t.z);
-    this.heldQuat.set(r.x, r.y, r.z, r.w);
-    this.extinguisher.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    this.extinguisher.body.wakeUp();
     this.callbacks.onPickup?.();
   }
 
@@ -203,56 +197,30 @@ export class FirstPersonController {
     this.extinguisher.isHeld = false;
     this.isChargingThrow = false;
     this.throwCharge = 0;
-    this.extinguisher.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    this.extinguisher.body.setLinvel(
-      { x: forward.x * 1.4, y: 0.4, z: forward.z * 1.4 },
-      true
-    );
+    // Opening the grip preserves both linear and angular motion.
     this.callbacks.onDrop?.();
   }
 
   private throwExtinguisher(charge: number): void {
     this.extinguisher.isHeld = false;
-    this.extinguisher.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).normalize();
-    const speed = THREE.MathUtils.lerp(7.2, 16.8, charge);
-
-    // Place slightly ahead of camera to avoid self-clipping
-    const releasePos = this.camera.position.clone().addScaledVector(forward, 0.55);
-    releasePos.x = THREE.MathUtils.clamp(releasePos.x, -ROOM_BOUNDS.halfW + 0.25, ROOM_BOUNDS.halfW - 0.25);
-    releasePos.z = THREE.MathUtils.clamp(releasePos.z, -ROOM_BOUNDS.halfD + 0.35, ROOM_BOUNDS.halfD - 0.25);
-
-    this.extinguisher.body.setTranslation(
-      { x: releasePos.x, y: releasePos.y, z: releasePos.z },
-      true
-    );
-    this.extinguisher.body.setLinvel(
-      {
-        x: forward.x * speed + this.playerVel.x * 0.35,
-        y: forward.y * speed + 1.15,
-        z: forward.z * speed + this.playerVel.z * 0.35,
-      },
-      true
-    );
-    // Natural forward-pitch tumble around local right axis
-    const tumble = right.multiplyScalar(-(2.2 + charge * 3.8));
-    this.extinguisher.body.setAngvel(
-      {
-        x: tumble.x + (Math.random() - 0.5) * 0.8,
-        y: tumble.y + (Math.random() - 0.5) * 0.8,
-        z: tumble.z + (Math.random() - 0.5) * 0.8,
-      },
-      true
-    );
+    const body = this.extinguisher.body;
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    // Aim slightly inward from the actual grip, without moving the body.
+    const aim = this.camera.position.clone().addScaledVector(forward, 4);
+    const launch = aim.sub(body.translation()).normalize().multiplyScalar(6.2 + 6.6 * charge);
+    launch.y += 1.35;
+    launch.addScaledVector(new THREE.Vector3().copy(body.linvel()).clampLength(0, 4.8), 0.65);
+    body.setLinvel(launch, true);
+    const tumble = right.multiplyScalar(-(1.8 + charge * 3.1));
+    tumble.addScaledVector(new THREE.Vector3().copy(body.angvel()), 0.25);
+    body.setAngvel(tumble, true);
 
     this.callbacks.onThrow?.(charge);
   }
 
   public update(dt: number): void {
+    const oldX = this.camera.position.x, oldZ = this.camera.position.z;
     this.playerVel.set(0, 0, 0);
     // Movement
     if (this.isLocked || this.isFallbackActive) {
@@ -275,7 +243,6 @@ export class FirstPersonController {
         move.normalize();
         const isSprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
         const speed = isSprinting ? 4.8 : 3.0;
-        this.playerVel.copy(move).multiplyScalar(speed);
         this.camera.position.addScaledVector(move, speed * dt);
         this.walkTime += dt * (isSprinting ? 11 : 7.5);
         const stepIndex = Math.floor(this.walkTime / Math.PI);
@@ -298,10 +265,12 @@ export class FirstPersonController {
         ROOM_BOUNDS.halfD - margin
       );
       this.camera.position.y = this.eyeHeight;
+      this.playerVel.set((this.camera.position.x - oldX) / dt, 0, (this.camera.position.z - oldZ) / dt);
     }
 
     // Raycast for extinguisher pickup
     if (!this.extinguisher.isHeld) {
+      this.camera.updateMatrixWorld();
       this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
       const hits = this.raycaster.intersectObject(this.extinguisher.group, true);
       this.isAimingAtExtinguisher = hits.length > 0 && hits[0].distance <= 2.75;
@@ -318,7 +287,7 @@ export class FirstPersonController {
     this.lookLagX *= Math.exp(-10 * dt);
     this.lookLagY *= Math.exp(-10 * dt);
 
-    // Update held extinguisher kinematic target with weighted spring-damping
+    // Keep the grip dynamic so walls and debris can resist the hand.
     if (this.extinguisher.isHeld) {
       const swayX = Math.sin(this.walkTime) * 0.011;
       const swayY = Math.abs(Math.cos(this.walkTime)) * 0.014;
@@ -339,26 +308,12 @@ export class FirstPersonController {
       );
       const targetQuat = this.camera.quaternion.clone().multiply(tilt);
 
-      const posAlpha = 1 - Math.exp(-12 * dt);
-      const rotAlpha = 1 - Math.exp(-10 * dt);
-      this.heldPos.lerp(targetPos, posAlpha);
-      this.heldQuat.slerp(targetQuat, rotAlpha);
-
-      this.extinguisher.body.setNextKinematicTranslation({
-        x: this.heldPos.x,
-        y: this.heldPos.y,
-        z: this.heldPos.z,
-      });
-      this.extinguisher.body.setNextKinematicRotation({
-        x: this.heldQuat.x,
-        y: this.heldQuat.y,
-        z: this.heldQuat.z,
-        w: this.heldQuat.w,
-      });
+      this.extinguisher.followGrip(targetPos, targetQuat, dt);
     }
   }
 
   public reset(): void {
+    this.isAimingAtExtinguisher = false;
     this.isChargingThrow = false;
     this.throwCharge = 0;
   }
