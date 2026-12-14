@@ -65,3 +65,8 @@ Browser checks covered gentle and hard drops, subsequent pane damage and reset. 
 The retained pane now has sidewalls only at exposed cuts. The room uses matching PBR maps, strip and window area lights, contact shading and batched architectural details. The street panorama lights the scene behind a modeled courtyard and separate sky.
 
 Nine matched browser views included grazing glass, broken edges, settled debris and a sun-off check. Frontal draw calls fell from 51 to 32 intact and 147 to 129 fractured. These are submission counts, not frame-time measurements. Screen-space transmission cannot resolve all overlapping layers. Floor contact shading approximates footprints and the exterior uses repeated bays.
+
+
+## Goal 12 — Acoustic realism
+
+Kept existing recordings and shortened thud tails to avoid false bounces. Limited simultaneous clinks and aligned their attacks. The browser comparison measured peak RMS of 0.080–0.086 for four impact surfaces, 0.00484 during motion and 0.00006 at rest. The window path changed from pane to clear and back after reset. These are sample readings, not calibrated loudness. Motion is synthesized and obstruction uses one straight path.

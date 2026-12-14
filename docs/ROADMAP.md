@@ -2,7 +2,7 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-**Next session — start with Goal 12.** Goals 10 and 11 are implemented. Keep the diagnostics below for future comparisons.
+**Next session — start with Goal 13.** Goals 10 through 12 are implemented. Keep the diagnostics below for future comparisons.
 
 ## 10 — Progressive glass damage (complete)
 
@@ -24,9 +24,9 @@ Run npm run dev and open /tests/benchmark.html. Use Benchmark, then 300 frames, 
 
 Extended dense run measured 16.6 ms median and 29.2 ms p95 over 300 frames. A sleeping piece moved 0.172 m after an impulse. Resets 1–30 returned to 22 bodies, 23 colliders, 33 geometries, 21 textures and 25 shader programs. These counts do not measure GPU or heap bytes. Timing varies with scheduling, viewport and hardware. A first-break hitch remains possible. Profile full-resolution play before targeting a particular FPS.
 
-## 12 — Acoustic realism
+## 12 — Acoustic realism (implemented)
 
-Listen on speakers and headphones. Balance metal thuds, clinks and small breaks. Compare wood, masonry, glass and metal contacts. Consider impulse-weighted loudness, scrape and roll loops with a quiet stop, sample variation and attenuation through the opening.
+Contact speed, impulse and material shape recorded impacts. Slip and rolling drive one filtered noise loop. Exterior sounds are filtered through the wall or retained glass and pass through actual openings. Run /tests/audio.html on the dev server for a listening comparison. Physical speaker and headphone balance still needs a listening pass.
 
 ## 13 — Structural refinement
 
