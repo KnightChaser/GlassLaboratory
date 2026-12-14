@@ -42,3 +42,9 @@
 Radial and transverse cuts define the glass meshes, crack highlights, colliders and support graph. Each hit releases nearby pieces and any glass disconnected from the frame. Attached glass renders in a batch. Loose shards retain the pane material and 12 mm thickness.
 
 Verified center, offset and repeated collisions, side views, debris and reset in the browser. Checked area and seam coverage across 300 randomized panes. Later impacts release existing pieces without subdividing them. Support uses connectivity without simulating stress or fatigue.
+
+## Goal 08 — Physical consistency
+
+The 120 Hz simulation uses a 6 kg extinguisher (gameplay estimate) and 2,500 kg/m³ glass. The grip drives a dynamic body. Impact audio uses incoming normal speed at solver contacts. Only real glass contacts trigger debris clinks. Fracture transfer and the grip are tuned approximations. Catch-up is capped at 100 ms per rendered frame.
+
+Run the physics checks with `node --experimental-strip-types --test tests/physics.mjs` on Node 22.6+. Browser diagnostics covered carry, drop, recovery, reset and six alternating throws. All loose shards settled in the final series. Audio event routing was tested without subjective mix calibration.
