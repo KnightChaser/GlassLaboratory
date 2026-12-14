@@ -2,13 +2,27 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-## 10 — Progressive glass damage
+**Next session — start with Goal 12.** Goals 10 and 11 are implemented. Keep the diagnostics below for future comparisons.
 
-Separate soft contact, local cracking, radial growth and penetration. Keep the pane solid until rupture. Preserve earlier cracks in the final geometry, distinguish repeated hits from duplicate contacts, and check local versus distant hits and reset.
+## 10 — Progressive glass damage (complete)
 
-## 11 — Performance and resource stability
+A tap below 1.15 m/s gives contact audio. Stronger hits grow cracks along actual fracture seams while the pane stays solid. Damage accumulates most strongly within 24 cm. A fresh pane opens immediately at 6.4 m/s. These are gameplay thresholds. F retains damage and R clears it. In the browser, three real 4.19 m/s contacts cracked, extended and then opened the pane. An offset strike preserved earlier damage. Duplicate contacts within 90 ms are filtered.
 
-Measure the intact scene, first fracture, falling glass, sleeping debris, crushing near the subdivision limit and 30 resets. Reduce idle transform and shadow work, collision allocations and glass submissions. Keep sleeping pieces interactive. Record frame times and resource counts with reproduction instructions.
+## 11 — Performance and resource stability (complete)
+
+Convex triangle fans replace general extrusion. Loose faces and edges share two draws. Sleeping transforms and unchanged shadow batches skip updates. Idle collision steps skip sorting.
+
+Run npm run dev and open /tests/benchmark.html. Use Benchmark, then 300 frames, then 30 resets. Collision series launches the extinguisher through Rapier. The stress fixture directly subdivides loose glass. Use Node 22.6+ for node --experimental-strip-types --test tests/damage.mjs tests/fracture.mjs tests/physics.mjs.
+
+| 480 × 270 browser fixture | Before | After |
+|---|---:|---:|
+| Intact draw calls | 32 | 32 |
+| Falling draw calls | 154 | 36 |
+| Dense settled draw calls (192 total pieces) | 247 | 37 |
+| First fracture CPU time | 62.2 ms | 44.9 ms |
+| Dense settled median / p95 (20 frames) | 16.8 / 29.3 ms | 12.5 / 25.2 ms |
+
+Extended dense run measured 16.6 ms median and 29.2 ms p95 over 300 frames. A sleeping piece moved 0.172 m after an impulse. Resets 1–30 returned to 22 bodies, 23 colliders, 33 geometries, 21 textures and 25 shader programs. These counts do not measure GPU or heap bytes. Timing varies with scheduling, viewport and hardware. A first-break hitch remains possible. Profile full-resolution play before targeting a particular FPS.
 
 ## 12 — Acoustic realism
 
