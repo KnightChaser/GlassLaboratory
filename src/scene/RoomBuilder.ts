@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
-import { createConcreteTextures, createOakFloorTextures } from './Textures';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 
 export const ROOM_BOUNDS = {
   width: 7.2,
@@ -58,9 +58,6 @@ export async function loadEnvironment(
 }
 
 export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
-  const concrete = createConcreteTextures(3, 2);
-  const oak = createOakFloorTextures(4, 4);
-
   const texLoader = new THREE.TextureLoader();
   const loadTex = (url: string, rx: number, ry: number, isColor: boolean) => {
     const t = texLoader.load(url);
@@ -72,30 +69,18 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     return t;
   };
 
-  const plasterDiff = loadTex('/assets/textures/plaster_diff.jpg', 2.5, 1.5, true);
-  const woodDiff = loadTex('/assets/textures/wood_diff.jpg', 3.5, 3.5, true);
-  const concreteDiff = loadTex('/assets/textures/concrete_diff.jpg', 3, 2, true);
-  const concreteRough = loadTex('/assets/textures/concrete_rough.jpg', 3, 2, false);
+  const surface = (name: string, strength: number) => ({
+    map: loadTex('/assets/textures/' + name + '_diff.jpg', 1, 1, true),
+    normalMap: loadTex('/assets/textures/' + name + '_normal.jpg', 1, 1, false),
+    normalScale: new THREE.Vector2(strength, strength),
+    roughnessMap: loadTex('/assets/textures/' + name + '_rough.jpg', 1, 1, false),
+  });
+  const concrete = surface('concrete', 0.6);
   const metalColor = loadTex('/assets/textures/metal_color.png', 1, 1, true);
   const metalRough = loadTex('/assets/textures/metal_rough.png', 1, 1, false);
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: plasterDiff,
-    roughnessMap: concrete.roughnessMap,
-    bumpMap: concrete.bumpMap,
-    bumpScale: 0.006,
-    roughness: 0.85,
-    metalness: 0.02,
-  });
-
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: woodDiff,
-    roughnessMap: oak.roughnessMap,
-    bumpMap: oak.bumpMap,
-    bumpScale: 0.01,
-    roughness: 0.52,
-    metalness: 0.04,
-  });
+  const wallMat = new THREE.MeshStandardMaterial(surface('plaster', 0.38));
+  const floorMat = new THREE.MeshStandardMaterial(surface('wood', 0.65));
 
   const ceilingMat = new THREE.MeshStandardMaterial({
     color: '#e6e5e0',
@@ -106,40 +91,39 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   const darkMetalMat = new THREE.MeshStandardMaterial({
     map: metalColor,
     roughnessMap: metalRough,
-    color: '#2b3038',
-    roughness: 0.42,
-    metalness: 0.78,
+    color: '#646d72',
+    roughness: 0.82,
+    metalness: 0.55,
   });
 
   const sillMat = new THREE.MeshStandardMaterial({
-    map: concreteDiff,
-    roughnessMap: concreteRough,
-    roughness: 0.65,
-    metalness: 0.05,
+    ...concrete,
+    color: '#e7e3da',
+    roughness: 1,
   });
 
   const pedestalMat = new THREE.MeshStandardMaterial({
     map: metalColor,
     roughnessMap: metalRough,
-    color: '#555b66',
-    roughness: 0.44,
-    metalness: 0.72,
+    color: '#83878b',
+    roughness: 0.78,
+    metalness: 0.52,
   });
 
-  const scaleBoxUVs = (geo: THREE.BoxGeometry, w: number, h: number, d: number, tileMeters: number) => {
+  const scaleBoxUVs = (geo: THREE.BoxGeometry, x: number, y: number, z: number, tileMeters: number) => {
     const uv = geo.attributes.uv;
     const norm = geo.attributes.normal;
     const pos = geo.attributes.position;
     for (let i = 0; i < uv.count; i++) {
       const nx = Math.abs(norm.getX(i));
       const ny = Math.abs(norm.getY(i));
-      const px = pos.getX(i) + w * 0.5;
-      const py = pos.getY(i) + h * 0.5;
-      const pz = pos.getZ(i) + d * 0.5;
+      const px = pos.getX(i) + x;
+      const py = pos.getY(i) + y;
+      const pz = pos.getZ(i) + z;
       if (nx > 0.5) {
         uv.setXY(i, pz / tileMeters, py / tileMeters);
       } else if (ny > 0.5) {
-        uv.setXY(i, px / tileMeters, pz / tileMeters);
+        uv.setXY(i, px / tileMeters, -pz / tileMeters);
       } else {
         uv.setXY(i, px / tileMeters, py / tileMeters);
       }
@@ -161,8 +145,9 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     worldTileMeters = 0
   ) => {
     const geo = new THREE.BoxGeometry(w, h, d);
-    if (worldTileMeters > 0) {
-      scaleBoxUVs(geo, w, h, d, worldTileMeters);
+    const tile = mat === wallMat ? 2.5 : mat === floorMat ? 2.65 : mat === sillMat ? 1.2 : worldTileMeters;
+    if (tile > 0) {
+      scaleBoxUVs(geo, x, y, z, tile);
     }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -260,11 +245,9 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
 
   // Exterior terrace & architectural backdrop beyond the window
   const exteriorDeckMat = new THREE.MeshStandardMaterial({
-    map: concreteDiff,
-    roughnessMap: concreteRough,
+    ...concrete,
     color: '#a8acb2',
-    roughness: 0.88,
-    metalness: 0.02,
+    roughness: 1,
   });
   addBox(16, 0.2, 10, 0, -0.1, -8.45, exteriorDeckMat, false, true, true, 3.0);
   // Low exterior parapet + coping + balcony railing
@@ -280,11 +263,11 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   physics.addStaticBox(new THREE.Vector3(0, 2.5, -13.25), new THREE.Vector3(8.0, 2.5, 0.2), 'world');
 
   // Lighting
-  const hemi = new THREE.HemisphereLight('#d6e5f5', '#4a433d', 0.22);
+  const hemi = new THREE.HemisphereLight('#e0edff', '#ffe1bf', 0.88);
   scene.add(hemi);
 
   // Sunlight streaming through the window
-  const sun = new THREE.DirectionalLight('#fff2dc', 3.8);
+  const sun = new THREE.DirectionalLight('#fff1da', 2.75);
   sun.position.set(4.5, 6.8, -9.5);
   sun.target.position.set(-0.4, 0.0, 0.4);
   sun.castShadow = true;
@@ -297,16 +280,21 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   sun.shadow.camera.bottom = -4.8;
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.008;
-  sun.shadow.radius = 2.5;
+  sun.shadow.radius = 3;
   scene.add(sun);
   scene.add(sun.target);
 
-  // Soft interior fill lights under ceiling fixtures
-  const fill1 = new THREE.PointLight('#ffedd8', 1.1, 8, 1.8);
-  fill1.position.set(0, 3.05, -0.9);
-  scene.add(fill1);
-
-  const fill2 = new THREE.PointLight('#ffedd8', 0.7, 8, 1.8);
-  fill2.position.set(0, 3.05, 1.3);
-  scene.add(fill2);
+  // Downward emitters follow the strips. A broad window source approximates
+  // diffuse daylight entering the room without lighting the exterior walls.
+  RectAreaLightUniformsLib.init();
+  for (const z of [-0.9, 1.3]) {
+    const strip = new THREE.RectAreaLight('#fff5e6', 16, 2.4, 0.14);
+    strip.position.set(0, 3.25, z);
+    strip.rotation.x = -Math.PI / 2;
+    scene.add(strip);
+  }
+  const skyFill = new THREE.RectAreaLight('#dceeff', 1.65, WINDOW_SPEC.width, WINDOW_SPEC.height);
+  skyFill.position.set(0, WINDOW_SPEC.centerY, WINDOW_SPEC.z + 0.03);
+  skyFill.rotation.y = Math.PI;
+  scene.add(skyFill);
 }
