@@ -115,8 +115,18 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
     pieces.push(outer);
   }
 
+  // Stagger short cross-cracks between spokes outside the punch-through zone.
+  // They share the attached batch and do not add bodies to the initial spray.
+  const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61);
+  const web = pieces.flatMap(poly => {
+    const plate = fragment(poly);
+    if (plate.area < 0.032 || poly.some(p => p.distanceTo(origin) < radius) ||
+        Math.random() > 0.54 + energy * 0.18) return [poly];
+    const radial = plate.center.clone().sub(origin).angle();
+    return split(poly, plate.center, radial + random(-0.48, 0.48));
+  });
   // Branch across broad plates, leaving some long blades intact.
-  const branched = pieces.flatMap(poly => {
+  const branched = web.flatMap(poly => {
     if (THREE.ShapeUtils.area(poly) < 0.105 || Math.random() > 0.66) return [poly];
     const pivot = poly.reduce((sum, p) => sum.add(p), new THREE.Vector2()).divideScalar(poly.length);
     const radial = pivot.clone().sub(origin).angle();
