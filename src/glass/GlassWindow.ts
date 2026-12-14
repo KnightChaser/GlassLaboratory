@@ -5,6 +5,7 @@ import { ContactShadows } from '../scene/ContactShadows';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
 import { extrude, fracture, Fragment, subdivide, supported } from './GlassFracture';
 
+import { DebrisBatch } from './DebrisBatch';
 import { PaneDamage } from './PaneDamage';
 
 const width = WINDOW_SPEC.width - 0.004;
@@ -17,11 +18,16 @@ interface ActiveShard {
   body: RAPIER.RigidBody;
   shape: Fragment;
   age: number;
+  sleeping?: boolean;
+  axis?: THREE.Vector3;
   isStatic: boolean;
   quiet?: { anchor: THREE.Vector3; orientation: THREE.Quaternion; time: number };
 }
 
 export class GlassWindow {
+  private readonly debris: DebrisBatch;
+  private layoutDirty = false;
+  private readonly axis = new THREE.Vector3();
   private readonly shadows: ContactShadows;
   private readonly scene: THREE.Scene;
   private readonly physics: PhysicsWorld;
@@ -85,6 +91,7 @@ export class GlassWindow {
       envMapIntensity: 1.15,
     });
 
+    this.debris = new DebrisBatch(scene, [this.glassMat, this.edgeMat]);
     this.attached = new THREE.Mesh(new THREE.BufferGeometry(), [this.glassMat, this.edgeMat]);
     this.attached.receiveShadow = true;
     this.createIntactPane();
@@ -217,7 +224,6 @@ export class GlassWindow {
     const slot = this.shards.indexOf(parent);
     this.shardByHandle.delete(handle);
     this.physics.removeBody(body);
-    this.scene.remove(parent.mesh);
     parent.mesh.geometry.dispose();
     pieces.forEach((shape, i) => {
       const { geometry, hull } = extrude(shape, WINDOW_SPEC.width - 0.004,
@@ -228,7 +234,7 @@ export class GlassWindow {
       mesh.position.copy(position).add(offset);
       mesh.quaternion.copy(rotation);
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      this.layoutDirty = true;
       const child = this.physics.createShardBody(mesh.position, rotation, hull, false);
       const v = velocity.clone().add(new THREE.Vector3().crossVectors(spin, offset));
       v.addScaledVector(offset.clone().normalize(), scatter);
@@ -264,7 +270,7 @@ export class GlassWindow {
     this.shards.forEach((s, i) => {
       if (!s.isStatic || remaining.has(i)) return;
       s.isStatic = false;
-      this.scene.add(s.mesh);
+      this.layoutDirty = true;
       s.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
       // Unsupported plates start from rest and fall under gravity.
       if (!loose.has(i)) return;
@@ -302,8 +308,7 @@ export class GlassWindow {
     this.cracks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
   }
 
-  // Fixed pieces share two draw calls until the next hit. Keep the original
-  // mesh off-scene until it detaches so it can immediately follow its body.
+  // The pane and loose debris each have their own face and edge batch.
   private batchAttached(remaining: Set<number>): void {
     this.attached.geometry.dispose();
     const batch = new THREE.BufferGeometry();
@@ -357,7 +362,7 @@ export class GlassWindow {
 
     for (const s of this.shards) {
       if (s.isStatic) continue;
-      s.age += dt;
+      if (s.age < 0.12) s.age += dt;
       if (speed < 0.2 && s.body.isSleeping()) continue;
       const p = s.body.translation();
       if (p.y > 0.35) continue;
@@ -396,18 +401,33 @@ export class GlassWindow {
   }
 
   public syncFromPhysics(): void {
-    this.shadows.clear();
-    const axis = new THREE.Vector3();
+    let changed = this.layoutDirty;
+    if (this.layoutDirty) this.debris.rebuild(this.shards.filter(s => !s.isStatic).map(s => s.mesh));
     for (const s of this.shards) {
       if (s.isStatic) continue;
+      const sleeping = s.body.isSleeping();
+      if (!this.layoutDirty && sleeping && s.sleeping) continue;
+      s.sleeping = sleeping;
+      changed = true;
       const t = s.body.translation();
       const r = s.body.rotation();
       s.mesh.position.set(t.x, t.y, t.z);
       s.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+      this.debris.update(s.mesh);
+    }
+    this.layoutDirty = false;
+    if (!changed) return;
+    this.shadows.clear();
+    for (const s of this.shards) {
+      if (s.isStatic) continue;
+      const t = s.mesh.position;
       if (t.y < 0.085) {
         const { vertices, center, area } = s.shape;
-        const end = vertices.reduce((a, b) => a.distanceToSquared(center) > b.distanceToSquared(center) ? a : b);
-        axis.set(end.x - center.x, end.y - center.y, 0).applyQuaternion(s.mesh.quaternion);
+        if (!s.axis) {
+          const end = vertices.reduce((a, b) => a.distanceToSquared(center) > b.distanceToSquared(center) ? a : b);
+          s.axis = new THREE.Vector3(end.x - center.x, end.y - center.y, 0);
+        }
+        const axis = this.axis.copy(s.axis).applyQuaternion(s.mesh.quaternion);
         const length = Math.max(Math.sqrt(area), 1.7 * Math.hypot(axis.x, axis.z));
         this.shadows.add(s.mesh.position, 0, length * 1.6, area / length * 2.1,
           Math.atan2(axis.z, axis.x), 0.29 * (1 - THREE.MathUtils.smoothstep(t.y, 0.006, 0.085)));
@@ -418,11 +438,12 @@ export class GlassWindow {
   public reset(): void {
     this.shadows.clear();
     for (const s of this.shards) {
-      this.scene.remove(s.mesh);
       s.mesh.geometry.dispose();
       this.physics.removeBody(s.body);
     }
     this.shards = [];
+    this.debris.rebuild([]);
+    this.layoutDirty = false;
     this.shardByHandle.clear();
     this.isShattered = false;
 

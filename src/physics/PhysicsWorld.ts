@@ -211,6 +211,7 @@ export class PhysicsWorld {
     });
     // A glass break schedules its own synchronized thud. Give it priority
     // over the same strike's floor event, regardless of collider order.
+    if (!events.size) return;
     const pending = Array.from(events.values()).flatMap(pairs => Array.from(pairs.values()));
     pending.sort((a, b) => Number(a.floorOrWall) - Number(b.floorOrWall) || b.impact.speed - a.impact.speed);
     for (const event of pending) event.fire();
