@@ -6,7 +6,18 @@ export const EXTINGUISHER_MASS = 6; // kg, including the base
 
 export type BodyTag = 'world' | 'extinguisher' | 'glass_pane' | 'glass_shard';
 
+export type Surface = 'wood' | 'masonry' | 'metal' | 'glass';
+
+export interface SurfaceMotion {
+  point: THREE.Vector3;
+  surface: Surface;
+  slip: number;
+  roll: number;
+}
+
 export interface CollisionImpact {
+  surface: Surface;
+  impulse: number;
   point: THREE.Vector3;
   speed: number;
 }
@@ -21,6 +32,7 @@ export interface PhysicsCallbacks {
 export class PhysicsWorld {
   public readonly world: RAPIER.World;
   private readonly eventQueue: RAPIER.EventQueue;
+  private readonly surfaces = new Map<number, Surface>();
   private readonly colliderTags = new Map<number, BodyTag>();
   private readonly colliderToBody = new Map<number, RAPIER.RigidBody>();
   private readonly motion = new Map<number, {
@@ -56,7 +68,8 @@ export class PhysicsWorld {
     halfExtents: THREE.Vector3,
     tag: BodyTag = 'world',
     friction = 0.7,
-    restitution = 0.06
+    restitution = 0.06,
+    surface: Surface = tag === 'glass_pane' ? 'glass' : 'masonry'
   ): RAPIER.RigidBody {
     const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z);
     const body = this.world.createRigidBody(bodyDesc);
@@ -66,6 +79,7 @@ export class PhysicsWorld {
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(colliderDesc, body);
+    this.surfaces.set(collider.handle, surface);
     this.colliderTags.set(collider.handle, tag);
     this.colliderToBody.set(collider.handle, body);
     return body;
@@ -144,6 +158,7 @@ export class PhysicsWorld {
     const numColliders = body.numColliders();
     for (let i = 0; i < numColliders; i++) {
       const col = body.collider(i);
+      this.surfaces.delete(col.handle);
       this.colliderTags.delete(col.handle);
       this.colliderToBody.delete(col.handle);
     }
@@ -158,6 +173,36 @@ export class PhysicsWorld {
       this.step();
       this.accumulated -= PhysicsWorld.dt;
     }
+  }
+
+  // Once per render, inspect only the tank's actual supporting contacts.
+  public surfaceMotion(body: RAPIER.RigidBody): SurfaceMotion | undefined {
+    if (body.isSleeping()) return;
+    const linear = new THREE.Vector3().copy(body.linvel());
+    const spin = new THREE.Vector3().copy(body.angvel());
+    const center = body.worldCom();
+    let best: SurfaceMotion | undefined;
+    for (let i = 0; i < body.numColliders(); i++) {
+      const collider = body.collider(i);
+      this.world.contactPairsWith(collider, other => {
+        const surface = this.surfaces.get(other.handle);
+        if (!surface) return;
+        this.world.contactPair(collider, other, m => {
+          const normal = new THREE.Vector3().copy(m.normal());
+          for (let j = 0; j < m.numSolverContacts(); j++) {
+            if (m.solverContactDist(j) > 0.001) continue;
+            const point = new THREE.Vector3().copy(m.solverContactPoint(j));
+            const rim = spin.clone().cross(point.clone().sub(center)).projectOnPlane(normal);
+            const travel = linear.clone().projectOnPlane(normal);
+            const slip = rim.clone().add(travel).length();
+            const roll = Math.max(0, Math.min(travel.length(), rim.length()) - slip);
+            if (slip + roll < 0.13 || (best && best.slip + best.roll >= slip + roll)) continue;
+            best = { point, surface, slip, roll };
+          }
+        });
+      });
+    }
+    return best;
   }
 
   private velocityAt(body: RAPIER.RigidBody, point: THREE.Vector3): THREE.Vector3 {
@@ -193,11 +238,17 @@ export class PhysicsWorld {
       this.world.contactPair(this.world.getCollider(h1), this.world.getCollider(h2), (m, flipped) => {
         const normal = new THREE.Vector3().copy(m.normal());
         if (flipped) normal.negate();
+        let measured = 0;
+        for (let j = 0; j < m.numContacts(); j++) measured += m.contactImpulse(j);
         for (let i = 0; i < m.numSolverContacts(); i++) {
           const point = new THREE.Vector3().copy(m.solverContactPoint(i));
           const speed = this.velocityAt(a, point).sub(this.velocityAt(b, point)).dot(normal);
           if (speed < (other ? 0.42 : 0.72) || speed <= (pairs.get(high)?.impact.speed ?? 0)) continue;
-          const impact = { point, speed };
+          // CCD may report a contact before the solver has applied an impulse.
+          const inverseMass = a.invMass() + b.invMass();
+          const impulse = measured > 0 ? measured : speed / Math.max(inverseMass, 1e-6);
+          const surface = this.surfaces.get(t1 === 'world' ? h1 : h2) ?? 'glass';
+          const impact = { point, speed, impulse, surface };
           const fire = () => {
             if (other === 'glass_pane') this.callbacks.onExtinguisherGlassImpact?.(impact);
             else if (other === 'world') this.callbacks.onExtinguisherImpact?.(impact);

@@ -181,7 +181,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
       physics.addStaticBox(
         new THREE.Vector3(x, y, z),
         new THREE.Vector3(w * 0.5, h * 0.5, d * 0.5),
-        'world'
+        'world', 0.7, 0.06,
+        mat === floorMat ? 'wood' : mat === darkMetalMat || mat === pedestalMat ? 'metal' : 'masonry'
       );
     }
   };

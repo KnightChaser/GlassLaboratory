@@ -349,6 +349,26 @@ export class GlassWindow {
     batch.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   }
 
+  // Transmission for the direct sound path. Use the retained polygons rather
+  // than treating the entire wall as open after the first fracture.
+  public soundPath(listener: THREE.Vector3, source: THREE.Vector3): 'clear' | 'pane' | 'wall' {
+    if (source.z >= WINDOW_SPEC.z - 0.03 || listener.z <= WINDOW_SPEC.z) return 'clear';
+    const t = (WINDOW_SPEC.z - listener.z) / (source.z - listener.z);
+    const x = listener.x + t * (source.x - listener.x) - left;
+    const y = listener.y + t * (source.y - listener.y) - bottom;
+    if (x < 0 || y < 0 || x > width || y > height) return 'wall';
+    if (!this.isShattered) return 'pane';
+    for (const shard of this.shards) {
+      if (!shard.isStatic) continue;
+      const inside = shard.shape.vertices.every((a, i, vertices) => {
+        const b = vertices[(i + 1) % vertices.length];
+        return (b.x - a.x) * (y - a.y) >= (b.y - a.y) * (x - a.x);
+      });
+      if (inside) return 'pane';
+    }
+    return 'clear';
+  }
+
   public getShardArea(bodyHandle: number): number {
     return this.shardByHandle.get(bodyHandle)?.shape.area ?? 0.03;
   }
