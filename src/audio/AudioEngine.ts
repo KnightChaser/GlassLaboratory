@@ -307,13 +307,41 @@ export class AudioEngine {
     };
   }
 
+  public playDebrisBreak(pos: THREE.Vector3, speed: number, area: number): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    // One strike can crush several pieces and touch the floor in the same tick.
+    if (now - this.lastBreak < 0.075) return;
+    this.lastBreak = now;
+    this.playExtinguisherImpact(pos, speed, false, now);
+    const clips = this.shatterBuffers.length ? this.shatterBuffers : this.debrisBuffers;
+    const clip = clips[Math.floor(Math.random() * clips.length)] ?? this.glassHitBuffer;
+    if (!clip) return;
+
+    const size = THREE.MathUtils.clamp(Math.sqrt(area / 0.025), 0.35, 1);
+    const source = ctx.createBufferSource();
+    source.buffer = clip;
+    source.playbackRate.value = 1.55 - size * 0.35;
+    const envelope = ctx.createGain();
+    const duration = Math.min(0.16 + 0.24 * size, clip.duration / source.playbackRate.value);
+    const level = THREE.MathUtils.clamp(speed / 12, 0.2, 0.58) * (0.55 + 0.45 * size);
+    envelope.gain.setValueAtTime(level, now);
+    envelope.gain.setValueAtTime(level, now + duration * 0.35);
+    envelope.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    source.connect(envelope).connect(this.createPanner(pos));
+    source.start(now);
+    source.stop(now + duration);
+  }
+
   public playExtinguisherImpact(
     pos: THREE.Vector3,
     speed: number,
-    onWood = true
+    onWood = true,
+    when?: number
   ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime;
+    const now = when ?? this.ctx.currentTime;
     if (now - this.lastThud < 0.055) return;
     this.lastThud = now;
     const panner = this.createPanner(pos);

@@ -56,6 +56,35 @@ function sharedEdge(a: Point, b: Point, c: Point, d: Point): Point[] | undefined
   if (end - start > eps) return [a.clone().addScaledVector(dir, start), a.clone().addScaledVector(dir, end)];
 }
 
+function fragment(vertices: Polygon, width?: number, height?: number): Fragment {
+  const center = new THREE.Vector2();
+  const area = THREE.ShapeUtils.area(vertices);
+  let framed = false;
+  vertices.forEach((a, i) => {
+    const b = vertices[(i + 1) % vertices.length];
+    center.addScaledVector(a.clone().add(b), a.cross(b) / (6 * area));
+    if (width !== undefined && height !== undefined && a.distanceTo(b) > 0.004 && (
+      (a.x === b.x && (a.x === 0 || a.x === width)) ||
+      (a.y === b.y && (a.y === 0 || a.y === height)))) framed = true;
+  });
+  return { vertices, center, area, framed, neighbors: [] };
+}
+
+// Split the actual outline in its original pane coordinates so UVs survive
+// every generation. Move edge contacts inward enough to avoid needle slivers.
+export function subdivide(parent: Fragment, hit: Point, speed: number): Fragment[] {
+  const pivot = hit.clone().lerp(parent.center, 0.32);
+  const phase = random(0, Math.PI);
+  let pieces = [parent.vertices];
+  const cuts = speed >= 3.6 && parent.area > 0.006 ? 2 : 1;
+  for (let i = 0; i < cuts; i++) {
+    const angle = phase + i * random(1.05, 2.08);
+    pieces = pieces.flatMap(poly => split(poly, pivot, angle));
+  }
+  if (pieces.length === 1) pieces = split(parent.vertices, parent.center, phase + Math.PI / 2);
+  return pieces.map(poly => fragment(poly));
+}
+
 export function fracture(width: number, height: number, hit: Point, speed: number) {
   const origin = hit.clone().clamp(new THREE.Vector2(0.035, 0.035), new THREE.Vector2(width - 0.035, height - 0.035));
   const pane = [new THREE.Vector2(), new THREE.Vector2(width, 0),
@@ -95,17 +124,7 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
   });
   const seams: Seam[] = [];
   const fragments: Fragment[] = branched.map(vertices => {
-    const center = new THREE.Vector2();
-    const area = THREE.ShapeUtils.area(vertices);
-    let framed = false;
-    vertices.forEach((a, i) => {
-      const b = vertices[(i + 1) % vertices.length];
-      center.addScaledVector(a.clone().add(b), a.cross(b) / (6 * area));
-      if (a.distanceTo(b) > 0.004 && (
-        (a.x === b.x && (a.x === 0 || a.x === width)) ||
-        (a.y === b.y && (a.y === 0 || a.y === height)))) framed = true;
-    });
-    return { vertices, center, area, framed, neighbors: [] };
+    return fragment(vertices, width, height);
   });
 
   const bounds = branched.map(vertices => new THREE.Box2().setFromPoints(vertices).expandByScalar(eps));

@@ -49,11 +49,14 @@ async function bootstrap(): Promise<void> {
       }
     },
     onExtinguisherShardImpact: (shardHandle, impact) => {
-      if (impact.speed >= 1.6 && glassWindow.hitAttachedShard(shardHandle, impact.point, impact.speed)) {
+      const { point, speed } = impact;
+      const area = glassWindow.getShardArea(shardHandle);
+      if (glassWindow.breakLooseShard(shardHandle, point, speed)) {
+        audio.playDebrisBreak(point, speed, area);
+      } else if (speed >= 1.6 && glassWindow.hitAttachedShard(shardHandle, point, speed)) {
         audio.playShatter(impact.point, impact.speed * 0.75, true);
       } else {
-        const area = glassWindow.getShardArea(shardHandle);
-        audio.playShardClink(shardHandle, impact.point, impact.speed, area);
+        audio.playShardClink(shardHandle, point, speed, area);
       }
     },
     onExtinguisherImpact: (impact) => {

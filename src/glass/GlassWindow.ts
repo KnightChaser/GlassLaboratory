@@ -2,12 +2,13 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { EXTINGUISHER_MASS, GLASS_DENSITY, PhysicsWorld } from '../physics/PhysicsWorld';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
-import { extrude, fracture, supported } from './GlassFracture';
+import { extrude, fracture, Fragment, subdivide, supported } from './GlassFracture';
 
 interface ActiveShard {
   mesh: THREE.Mesh;
   body: RAPIER.RigidBody;
-  area: number;
+  shape: Fragment;
+  age: number;
   isStatic: boolean;
   quiet?: { anchor: THREE.Vector3; orientation: THREE.Quaternion; time: number };
 }
@@ -128,7 +129,7 @@ export class GlassWindow {
       mesh.receiveShadow = true;
 
       const body = this.physics.createShardBody(mesh.position, mesh.quaternion, hull, true);
-      const shard = { mesh, body, area: f.area, isStatic: true };
+      const shard = { mesh, body, shape: f, age: 0, isStatic: true };
       this.shards.push(shard);
       this.shardByHandle.set(body.handle, shard);
     }
@@ -141,6 +142,60 @@ export class GlassWindow {
     const target = this.shardByHandle.get(handle);
     if (!target?.isStatic) return false;
     this.damage(point, speed, target);
+    return true;
+  }
+
+  public breakLooseShard(handle: number, contact: THREE.Vector3, speed: number): boolean {
+    const parent = this.shardByHandle.get(handle);
+    // Do not fracture fresh children again in the same contact burst.
+    if (!parent || parent.isStatic || parent.age < 0.12 || speed < 2.1 ||
+        parent.shape.area < 0.0012 || this.shards.length >= 192) return false;
+
+    const body = parent.body;
+    const position = new THREE.Vector3().copy(body.translation());
+    const r = body.rotation();
+    const rotation = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const local = contact.clone().sub(position).applyQuaternion(rotation.clone().invert());
+    const hit = parent.shape.center.clone().add(new THREE.Vector2(local.x, local.y));
+    const pieces = subdivide(parent.shape, hit, speed);
+    if (pieces.length < 2 || this.shards.length + pieces.length - 1 > 192) return false;
+
+    const velocity = new THREE.Vector3().copy(body.linvel());
+    const spin = new THREE.Vector3().copy(body.angvel());
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(rotation);
+    if (normal.y < 0) normal.negate();
+    const grounded = position.y < 0.09 && normal.y > 0.7;
+    const scatter = Math.min(2.3, speed * 0.32);
+
+    // Keep the original array slot occupied by a loose piece. Indices used
+    // by the pane support graph must never shift when debris breaks.
+    const slot = this.shards.indexOf(parent);
+    this.shardByHandle.delete(handle);
+    this.physics.removeBody(body);
+    this.scene.remove(parent.mesh);
+    parent.mesh.geometry.dispose();
+    pieces.forEach((shape, i) => {
+      const { geometry, hull } = extrude(shape, WINDOW_SPEC.width - 0.004,
+        WINDOW_SPEC.height - 0.004, WINDOW_SPEC.thickness);
+      const offset = new THREE.Vector3(shape.center.x - parent.shape.center.x,
+        shape.center.y - parent.shape.center.y, 0).applyQuaternion(rotation);
+      const mesh = new THREE.Mesh(geometry, [this.glassMat, this.edgeMat]);
+      mesh.position.copy(position).add(offset);
+      mesh.quaternion.copy(rotation);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      const child = this.physics.createShardBody(mesh.position, rotation, hull, false);
+      const v = velocity.clone().add(new THREE.Vector3().crossVectors(spin, offset));
+      v.addScaledVector(offset.clone().normalize(), scatter);
+      if (grounded) v.y = Math.max(0, v.y) + scatter * THREE.MathUtils.randFloat(0.35, 0.85);
+      child.setLinvel(v, true);
+      child.setAngvel(spin.clone().addScaledVector(new THREE.Vector3().randomDirection(),
+        Math.min(12, scatter / Math.sqrt(shape.area))), true);
+      const shard = { mesh, body: child, shape, age: 0, isStatic: false };
+      if (i === 0) this.shards[slot] = shard;
+      else this.shards.push(shard);
+      this.shardByHandle.set(child.handle, shard);
+    });
     return true;
   }
 
@@ -158,7 +213,7 @@ export class GlassWindow {
     // Share a finite fraction of the strike across newly released glass.
     // Already loose pieces get their impulses exclusively from Rapier.
     const releasedMass = this.shards.reduce((total, s, i) =>
-      total + (s.isStatic && loose.has(i) ? s.area * WINDOW_SPEC.thickness * GLASS_DENSITY : 0), 0);
+      total + (s.isStatic && loose.has(i) ? s.shape.area * WINDOW_SPEC.thickness * GLASS_DENSITY : 0), 0);
     const transfer = EXTINGUISHER_MASS / (EXTINGUISHER_MASS + releasedMass);
     const launchSpeed = Math.min(7, speed * 0.48, speed * transfer);
     this.shards.forEach((s, i) => {
@@ -177,7 +232,7 @@ export class GlassWindow {
         y: kick * (dy / distance * 0.42 + spin(0.15)),
         z: -kick * (1 + spin(0.48)),
       }, true);
-      const rotation = Math.min(16, kick / Math.sqrt(s.area));
+      const rotation = Math.min(16, kick / Math.sqrt(s.shape.area));
       s.body.setAngvel({ x: spin(rotation), y: spin(rotation), z: spin(rotation) }, true);
     });
 
@@ -233,7 +288,7 @@ export class GlassWindow {
   }
 
   public getShardArea(bodyHandle: number): number {
-    return this.shardByHandle.get(bodyHandle)?.area ?? 0.03;
+    return this.shardByHandle.get(bodyHandle)?.shape.area ?? 0.03;
   }
 
   public updateDebris(playerPos: THREE.Vector3, playerVel: THREE.Vector3, dt: number): void {
@@ -242,6 +297,7 @@ export class GlassWindow {
 
     for (const s of this.shards) {
       if (s.isStatic) continue;
+      s.age += dt;
       if (speed < 0.2 && s.body.isSleeping()) continue;
       const p = s.body.translation();
       if (p.y > 0.35) continue;
