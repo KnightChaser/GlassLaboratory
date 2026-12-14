@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createExtinguisherLabelTexture, createPressureGaugeTexture } from './Textures';
 
@@ -10,11 +11,53 @@ export class FireExtinguisher {
   public isHeld = false;
 
   constructor(scene: THREE.Scene, physics: PhysicsWorld) {
-    this.group = this.buildMesh();
+    this.group = new THREE.Group();
     this.group.position.copy(this.initialPosition);
     scene.add(this.group);
 
     this.body = physics.createExtinguisherBody(this.initialPosition);
+    void this.loadModel();
+  }
+
+  private async loadModel(): Promise<void> {
+    try {
+      const loader = new GLTFLoader();
+      const gltf = await loader.loadAsync('/assets/models/fire_extinguisher.glb');
+      const model = gltf.scene;
+
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const targetHeight = 0.54;
+      const scale = targetHeight / Math.max(size.y, 0.001);
+      model.scale.setScalar(scale);
+
+      // Recompute bounds after scaling and align bottom to -0.25m (matching Rapier cylinder halfHeight)
+      model.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      const scaledCenter = new THREE.Vector3();
+      scaledBox.getCenter(scaledCenter);
+
+      model.position.x -= scaledCenter.x;
+      model.position.z -= scaledCenter.z;
+      model.position.y -= scaledBox.min.y + 0.25;
+
+      model.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+
+      this.group.add(model);
+    } catch (err) {
+      console.warn('Failed to load fire_extinguisher.glb, using procedural fallback:', err);
+      this.group.add(this.buildMesh());
+    }
   }
 
   private buildMesh(): THREE.Group {

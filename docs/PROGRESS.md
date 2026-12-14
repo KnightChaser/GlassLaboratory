@@ -13,7 +13,10 @@
   - Eliminated coplanar Z-fighting between the front wall, aluminum window frame, stone windowsill, and exterior deck in `RoomBuilder.ts`.
   - Removed `transparent: true` from transmissive `MeshPhysicalMaterial`s in `GlassWindow.ts` so `depthWrite` remains enabled without sorting glitches.
   - Inset glass pane and fracture bounds by `4mm` from the frame and disabled `castShadow` on thin glass shards to eliminate self-shadowing stripes.
+- **Environmental Realism (Goal 02)**:
+  - Exported `korean_fire_extinguisher_01_4k.blend` to `public/assets/models/fire_extinguisher.glb` via Blender 5.3 and integrated it in `FireExtinguisher.ts` (scaled to `0.54m`, aligned to physics collider).
+  - Rebalanced lighting in `RoomBuilder.ts` and `main.ts` (`toneMappingExposure = 0.94`, `environmentIntensity = 0.42`, directional sunlight `3.8` with `shadow.radius = 2.5`) for natural daylight contrast.
+  - Added world-space box UV scaling (`scaleBoxUVs`) for consistent plaster wall scale, concrete-textured exterior deck/parapet, and exterior balcony railing.
 
 ## Known Remaining Items
-- `korean_fire_extinguisher_01_4k.blend.zip` is a Blender `.blend` source file without a pre-exported `.glb`/`.gltf`; the high-detail procedural fire extinguisher remains in use until a `.glb` export is added.
 - Footstep audio (`walking-on-a-wooden-floor-*.mp3`) is available in the source pack and can be wired to `FirstPersonController` walk cycles in a future pass.

@@ -31,4 +31,7 @@
   - License: Uncertain / not bundled in archive; verify individual Freesound/Pixabay licenses before commercial redistribution.
 
 ## 3D Models
-- **Fire Extinguisher**: Procedural multi-part Three.js mesh (`src/scene/FireExtinguisher.ts`) with procedural label and gauge dial (`src/scene/Textures.ts`). Note: `korean_fire_extinguisher_01_4k.blend.zip` in the source pack is a `.blend` file without a `.glb`/`.gltf` export.
+- **Korean Fire Extinguisher 01 (`fire_extinguisher.glb`)**
+  - Source: User-supplied asset pack (`tempAssetGlassLab`, exported from `korean_fire_extinguisher_01_4k.blend.zip` via Blender 5.3)
+  - License: Uncertain / not bundled in archive (typically CC0 on Poly Haven; verify before redistribution)
+  - Usage: Interactive fire extinguisher model (`src/scene/FireExtinguisher.ts`), with procedural fallback.
