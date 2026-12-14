@@ -1,19 +1,19 @@
 # Asset Credits
 
+Poly Haven publishes its assets under [CC0](https://polyhaven.com/license). The linked catalog entries and publisher license were checked. Supplied copies were identified by archive and map names, without independent file authentication. Retain the original download records before redistribution. Separate audio, metal and smudge rights remain as noted below.
+
 ## Environment Maps (HDRI / EXR)
 - **Urban Courtyard 4K (`urban_courtyard_4k.exr`)**
-  - Source: User-supplied asset pack (`tempAssetGlassLab`, Poly Haven style naming)
-  - License: Uncertain / not bundled in archive (typically CC0 on Poly Haven; verify before redistribution)
-  - Usage: Exterior backdrop, `scene.environment` IBL, and glass reflections.
+  - Source: User-supplied EXR matching [Urban Courtyard](https://polyhaven.com/a/urban_courtyard)
+  - License: See the Poly Haven provenance note below.
+  - Usage: Prefiltered lighting and reflections only. The visible courtyard is generated geometry.
 - **Kloppenheim 06 (Pure Sky) — 1k HDR (`sky_1k.hdr`)**
   - Source: Poly Haven (`https://polyhaven.com/a/kloppenheim_06_puresky`)
   - License: CC0 1.0 Universal (Public Domain)
-  - Usage: Fallback environment map.
+  - Usage: Visible sky, courtyard glazing reflections and fallback lighting.
 
 ## PBR Textures
-- **Painted Plaster Wall 4K** (`plaster_diff.jpg` from `painted_plaster_wall_4k.blend.zip`), **Wood Floor Worn 4K** (`wood_diff.jpg` from `wood_floor_worn_4k.blend.zip`), **Concrete Floor 01 4K** (`concrete_diff.jpg`, `concrete_rough.jpg` from `concrete_floor_01_4k.blend.zip`)
-  - Source: User-supplied asset pack (`tempAssetGlassLab`)
-  - License: Uncertain / not bundled in archive (typically CC0 on Poly Haven)
+- [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), [Wood Floor Worn](https://polyhaven.com/a/wood_floor_worn) and [Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01) from the supplied 4K Blender ZIPs. Each runtime set uses the matching diffuse, OpenGL normal and roughness maps. Blender converted the originals to JPEG with 2K plaster and wood color, 1K concrete color, and 1K linear data maps. Normals were renormalized after resizing.
 - **Metal 029 2K** (`metal_color.png`, `metal_rough.png` from `Metal029_2K-PNG.zip`)
   - Source: User-supplied asset pack (`tempAssetGlassLab`, ambientCG naming)
   - License: Uncertain / not bundled in archive (typically CC0 on ambientCG)
@@ -31,7 +31,7 @@
   - License: Uncertain / not bundled in archive; verify individual Freesound/Pixabay licenses before commercial redistribution.
 
 ## 3D Models
-- **Korean Fire Extinguisher 01 (`fire_extinguisher.glb`)**
+- **[Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01) (`fire_extinguisher.glb`)**
   - Source: User-supplied asset pack (`tempAssetGlassLab`, exported from `korean_fire_extinguisher_01_4k.blend.zip` via Blender 5.3)
-  - License: Uncertain / not bundled in archive (typically CC0 on Poly Haven; verify before redistribution)
+  - License: See the Poly Haven provenance note below.
   - Usage: Interactive fire extinguisher model (`src/scene/FireExtinguisher.ts`), with procedural fallback.

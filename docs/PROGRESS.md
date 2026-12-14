@@ -59,3 +59,9 @@ Browser checks covered gentle and hard drops, subsequent pane damage and reset. 
 
 - Profile sustained frame times with repeated crushing near the 192-piece limit. A stable initial fragment count alone does not establish the cost of persistent debris.
 - Listen for balance between the short shatter, metal thud and clinks on headphones and speakers. Matching Web Audio start times only verifies scheduling.
+
+## Goal 09 — Optical and lighting polish
+
+The retained pane now has sidewalls only at exposed cuts. The room uses matching PBR maps, strip and window area lights, contact shading and batched architectural details. The street panorama lights the scene behind a modeled courtyard and separate sky.
+
+Nine matched browser views included grazing glass, broken edges, settled debris and a sun-off check. Frontal draw calls fell from 51 to 32 intact and 147 to 129 fractured. These are submission counts, not frame-time measurements. Screen-space transmission cannot resolve all overlapping layers. Floor contact shading approximates footprints and the exterior uses repeated bays.
