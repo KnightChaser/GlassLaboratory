@@ -6,12 +6,14 @@ export class HUD {
   private readonly chargeFill: HTMLElement;
   private readonly promptPill: HTMLElement;
   private readonly resetBtn: HTMLButtonElement;
+  private readonly retrieveBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
 
   constructor(
     root: HTMLElement,
     onStart: () => void,
     onReset: () => void,
+    onRetrieve: () => void,
     onToggleMute: () => void
   ) {
     const hud = document.createElement('div');
@@ -30,6 +32,7 @@ export class HUD {
     const topBar = document.createElement('div');
     topBar.className = 'top-bar';
     topBar.innerHTML = `
+      <button class="hud-btn" id="btn-retrieve">[F] Retrieve</button>
       <button class="hud-btn" id="btn-reset">[R] Reset Room</button>
       <button class="hud-btn" id="btn-mute">[M] Audio: On</button>
     `;
@@ -50,6 +53,7 @@ export class HUD {
           <span class="key-badge">Click / E</span><span>Pick up fire extinguisher</span>
           <span class="key-badge">Hold Click</span><span>Charge throw &amp; release</span>
           <span class="key-badge">Right-Click / G</span><span>Drop gently</span>
+          <span class="key-badge">F</span><span>Retrieve extinguisher</span>
           <span class="key-badge">R</span><span>Reset room</span>
         </div>
         <button class="start-cta" id="btn-start">Click to Enter Laboratory</button>
@@ -64,9 +68,14 @@ export class HUD {
     this.chargeFill = hud.querySelector('#charge-fill')!;
     this.promptPill = hud.querySelector('#prompt-pill')!;
     this.resetBtn = topBar.querySelector('#btn-reset')!;
+    this.retrieveBtn = topBar.querySelector('#btn-retrieve')!;
     this.muteBtn = topBar.querySelector('#btn-mute')!;
 
     this.startBtn.addEventListener('click', onStart);
+    this.retrieveBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onRetrieve();
+    });
     this.resetBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       onReset();

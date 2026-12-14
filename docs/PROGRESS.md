@@ -24,6 +24,10 @@
 - **Acoustic Realism (Goal 04)**:
   - Overhauled `AudioEngine.ts` to use 100% recorded samples routed through a `DynamicsCompressorNode` (`-12dB` threshold, `6:1` ratio) and `room_ir.wav` `ConvolverNode`.
   - Added recorded wooden floor footsteps (`footstep_1..3`), extinguisher handling (`ext_handling.flac`), throw whooshes (`whoosh.mp3`, `whoosh_heavy.mp3`), layered primary/secondary glass shatter (`glass_hit_1.ogg` + `shatter_1..5`), shard clinks (`debris_1..2`, `shatter_4/5` tails), and material-aware extinguisher impacts (wood vs. concrete + broken glass crunch).
+- **Physical Interaction (Goal 05)**:
+  - Tuned extinguisher (`density: 4.2`, `friction: 0.68`, `restitution: 0.12`, `angularDamping: 0.45`) and shard (`friction: 0.65`, `restitution: 0.14`) physics in `PhysicsWorld.ts`, and added exterior terrace boundary colliders in `RoomBuilder.ts`.
+  - Added weighted spring-damped carry with look-inertia lag, inherited player velocity + forward-pitch tumble on throw, and `F`-key / `[F] Retrieve` extinguisher recovery in `FirstPersonController.ts`, `HUD.ts`, and `main.ts`.
+  - Added `nudgeShardsNear` in `GlassWindow.ts` so walking over settled indoor shards gently disturbs them.
 
 ## Known Remaining Items
 - Subjective audio balance and loudness should be verified by listening in a desktop browser.

@@ -61,16 +61,16 @@ export class PhysicsWorld {
     const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(position.x, position.y, position.z)
       .setCcdEnabled(true)
-      .setLinearDamping(0.15)
-      .setAngularDamping(0.35);
+      .setLinearDamping(0.12)
+      .setAngularDamping(0.45);
 
     const body = this.world.createRigidBody(bodyDesc);
 
     // Main cylinder collider (radius 0.076m, half-height 0.25m)
     const cylDesc = RAPIER.ColliderDesc.cylinder(0.25, 0.076)
-      .setDensity(3.8)
-      .setFriction(0.55)
-      .setRestitution(0.18)
+      .setDensity(4.2)
+      .setFriction(0.68)
+      .setRestitution(0.12)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(cylDesc, body);
@@ -88,8 +88,8 @@ export class PhysicsWorld {
     const bodyDesc = isStatic
       ? RAPIER.RigidBodyDesc.fixed()
       : RAPIER.RigidBodyDesc.dynamic()
-          .setLinearDamping(0.08)
-          .setAngularDamping(0.14);
+          .setLinearDamping(0.12)
+          .setAngularDamping(0.25);
 
     bodyDesc
       .setTranslation(position.x, position.y, position.z)
@@ -104,8 +104,8 @@ export class PhysicsWorld {
 
     colliderDesc
       .setDensity(2.5)
-      .setFriction(0.55)
-      .setRestitution(0.22)
+      .setFriction(0.65)
+      .setRestitution(0.14)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(colliderDesc, body);

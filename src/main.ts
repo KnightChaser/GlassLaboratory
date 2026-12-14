@@ -70,12 +70,18 @@ async function bootstrap(): Promise<void> {
     controller.reset();
   };
 
+  const retrieveExtinguisher = () => {
+    extinguisher.reset();
+    controller.reset();
+  };
+
   let hud: HUD;
   const controller = new FirstPersonController(camera, renderer.domElement, extinguisher, {
     onPickup: () => audio.playPickup(),
     onDrop: () => audio.playDrop(),
     onThrow: (charge) => audio.playThrow(charge),
     onFootstep: (isSprinting) => audio.playFootstep(isSprinting),
+    onRetrieveExtinguisher: retrieveExtinguisher,
     onReset: resetAll,
     onToggleMute: () => {
       const muted = audio.toggleMute();
@@ -93,6 +99,7 @@ async function bootstrap(): Promise<void> {
       controller.requestLock();
     },
     resetAll,
+    retrieveExtinguisher,
     () => {
       audio.init();
       const muted = audio.toggleMute();
@@ -114,6 +121,7 @@ async function bootstrap(): Promise<void> {
     lastTime = now;
 
     controller.update(dt);
+    glassWindow.nudgeShardsNear(camera.position, (controller as unknown as { playerVel: THREE.Vector3 }).playerVel);
     physics.step(dt);
     extinguisher.syncFromPhysics();
     glassWindow.syncFromPhysics();

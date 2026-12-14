@@ -268,12 +268,16 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   });
   addBox(16, 0.2, 10, 0, -0.1, -8.45, exteriorDeckMat, false, true, true, 3.0);
   // Low exterior parapet + coping + balcony railing
-  addBox(16, 0.65, 0.25, 0, 0.325, -13.2, exteriorDeckMat, true, true, false, 3.0);
+  addBox(16, 0.65, 0.25, 0, 0.325, -13.2, exteriorDeckMat, true, true, true, 3.0);
   addBox(16.2, 0.06, 0.32, 0, 0.68, -13.2, sillMat, true, true, false);
   addBox(16, 0.035, 0.04, 0, 1.05, -13.2, darkMetalMat, true, true, false);
   for (let rx = -6; rx <= 6; rx += 2) {
     addBox(0.035, 0.37, 0.035, rx, 0.865, -13.2, darkMetalMat, true, true, false);
   }
+  // Invisible exterior boundary colliders so thrown extinguisher stays on the terrace
+  physics.addStaticBox(new THREE.Vector3(-7.9, 2.0, -8.45), new THREE.Vector3(0.2, 2.5, 5.0), 'world');
+  physics.addStaticBox(new THREE.Vector3(7.9, 2.0, -8.45), new THREE.Vector3(0.2, 2.5, 5.0), 'world');
+  physics.addStaticBox(new THREE.Vector3(0, 2.5, -13.25), new THREE.Vector3(8.0, 2.5, 0.2), 'world');
 
   // Lighting
   const hemi = new THREE.HemisphereLight('#d6e5f5', '#4a433d', 0.22);

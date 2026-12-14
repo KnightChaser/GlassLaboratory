@@ -320,6 +320,31 @@ export class GlassWindow {
     return this.shardByHandle.get(bodyHandle)?.area ?? 0.03;
   }
 
+  public nudgeShardsNear(playerPos: THREE.Vector3, playerVel: THREE.Vector3): void {
+    const speed = Math.hypot(playerVel.x, playerVel.z);
+    if (speed < 0.2 || !this.isShattered) return;
+
+    for (const s of this.shards) {
+      if (s.isStatic) continue;
+      const p = s.body.translation();
+      if (p.y > 0.35) continue;
+      const dx = p.x - playerPos.x;
+      const dz = p.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.48 && dist > 0.02) {
+        const push = (0.48 - dist) * 2.2;
+        s.body.applyImpulse(
+          {
+            x: (dx / dist) * push * 0.02 + playerVel.x * 0.004,
+            y: 0.004,
+            z: (dz / dist) * push * 0.02 + playerVel.z * 0.004,
+          },
+          true
+        );
+      }
+    }
+  }
+
   public syncFromPhysics(): void {
     for (const s of this.shards) {
       if (s.isStatic) continue;
