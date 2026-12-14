@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildCourtyard } from './Courtyard';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -141,6 +142,9 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     uv.needsUpdate = true;
   };
 
+  const batches = new Map<string, {
+    mat: THREE.Material; castShadow: boolean; receiveShadow: boolean; parts: THREE.BufferGeometry[];
+  }>();
   const addBox = (
     w: number,
     h: number,
@@ -159,11 +163,10 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     if (tile > 0) {
       scaleBoxUVs(geo, x, y, z, tile);
     }
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = receiveShadow;
-    scene.add(mesh);
+    const key = [mat.id, castShadow, receiveShadow].join('/');
+    const batch = batches.get(key) ?? { mat, castShadow, receiveShadow, parts: [] };
+    batch.parts.push(geo.translate(x, y, z));
+    batches.set(key, batch);
     if (withPhysics) {
       physics.addStaticBox(
         new THREE.Vector3(x, y, z),
@@ -171,7 +174,6 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
         'world'
       );
     }
-    return mesh;
   };
 
   // Floor (extended past walls to prevent corner light leaks)
@@ -278,6 +280,8 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     roughness: 1,
   });
   exteriorDeckMat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.20, 0.205), 0.46);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.50, 1.0, roughnessFactor);');
   };
@@ -294,6 +298,14 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   physics.addStaticBox(new THREE.Vector3(7.9, 2.0, -8.45), new THREE.Vector3(0.2, 2.5, 5.0), 'world');
   physics.addStaticBox(new THREE.Vector3(0, 2.5, -13.25), new THREE.Vector3(8.0, 2.5, 0.2), 'world');
 
+  // Only render geometry is merged. Collision shapes stay separate.
+  for (const { mat, castShadow, receiveShadow, parts } of batches.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts), mat);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    scene.add(mesh);
+    for (const geo of parts) geo.dispose();
+  }
   buildCourtyard(scene);
 
   // Lighting
@@ -308,10 +320,10 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 1.0;
   sun.shadow.camera.far = 22.0;
-  sun.shadow.camera.left = -4.8;
-  sun.shadow.camera.right = 4.8;
-  sun.shadow.camera.top = 4.8;
-  sun.shadow.camera.bottom = -4.8;
+  sun.shadow.camera.left = -5.6;
+  sun.shadow.camera.right = 5.6;
+  sun.shadow.camera.top = 5.6;
+  sun.shadow.camera.bottom = -5.6;
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.003;
   sun.shadow.radius = 3;

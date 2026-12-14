@@ -69,13 +69,12 @@ export class GlassWindow {
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
       color: '#c4e0d8',
-      transmission: 0.72,
+      transmission: 0.65,
       thickness: 0.032,
       ior: 1.52,
-      roughness: 0.16,
-
+      roughness: 0.14,
       metalness: 0.0,
-      envMapIntensity: 0.95,
+      envMapIntensity: 1.15,
     });
 
     this.attached = new THREE.Mesh(new THREE.BufferGeometry(), [this.glassMat, this.edgeMat]);
