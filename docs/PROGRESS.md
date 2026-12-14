@@ -1,0 +1,15 @@
+# Glass Laboratory — Progress Log
+
+## Completed
+- **Core Sandbox**: Three.js + Rapier3D (`@dimforge/rapier3d-compat`) + `d3-delaunay` Voronoi glass fracture + Web Audio API.
+- **External Environment & PBR Textures**:
+  - Integrated `urban_courtyard_4k.exr` via `EXRLoader` for realistic IBL reflections and exterior backdrop.
+  - Integrated real PBR textures for plaster walls (`plaster_diff.jpg`), worn oak floor (`wood_diff.jpg`), concrete sill (`concrete_diff.jpg`, `concrete_rough.jpg`), anodized metal (`metal_color.png`, `metal_rough.png`), and glass surface smudges (`glass_smudges.jpg`).
+- **External Recorded Audio & Room IR**:
+  - Integrated recorded room impulse response (`room_ir.wav`) into `ConvolverNode`.
+  - Integrated recorded glass shatter (`shatter_1.wav`, `shatter_2.mp3`, `shatter_3.mp3`), glass debris (`debris_1.mp3`, `debris_2.mp3`), extinguisher impacts (`ext_impact_heavy.mp3`, `ext_impact_light.wav`), throw whoosh (`whoosh.mp3`), and subtle looping room tone (`room_tone.mp3`).
+- **Spawn Framing**: Adjusted spawn position and pedestal placement so both the glass window and fire extinguisher are visible immediately on entry.
+
+## Known Remaining Items
+- `korean_fire_extinguisher_01_4k.blend.zip` is a Blender `.blend` source file without a pre-exported `.glb`/`.gltf`; the high-detail procedural fire extinguisher remains in use until a `.glb` export is added.
+- Footstep audio (`walking-on-a-wooden-floor-*.mp3`) is available in the source pack and can be wired to `FirstPersonController` walk cycles in a future pass.
