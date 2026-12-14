@@ -123,7 +123,7 @@ export class AudioEngine {
     this.footstepBuffers = [f1, f2, f3].filter((b): b is AudioBuffer => b !== null);
     this.glassHitBuffer = gh1;
     this.shatterBuffers = [s1, s2, s3, s4, s5].filter((b): b is AudioBuffer => b !== null);
-    this.debrisBuffers = [d1, d2, s4, s5].filter((b): b is AudioBuffer => b !== null);
+    this.debrisBuffers = [d1, d2].filter((b): b is AudioBuffer => b !== null);
     this.extHandlingBuffer = ehd;
     this.extLightBuffer = el;
     this.extMedBuffer = em;
@@ -314,7 +314,8 @@ export class AudioEngine {
     // One strike can crush several pieces and touch the floor in the same tick.
     if (now - this.lastBreak < 0.075) return;
     this.lastBreak = now;
-    this.playExtinguisherImpact(pos, speed, false, now);
+    const when = now + 0.01;
+    this.playExtinguisherImpact(pos, speed, false, when);
     const clips = this.shatterBuffers.length ? this.shatterBuffers : this.debrisBuffers;
     const clip = clips[Math.floor(Math.random() * clips.length)] ?? this.glassHitBuffer;
     if (!clip) return;
@@ -326,12 +327,12 @@ export class AudioEngine {
     const envelope = ctx.createGain();
     const duration = Math.min(0.16 + 0.24 * size, clip.duration / source.playbackRate.value);
     const level = THREE.MathUtils.clamp(speed / 12, 0.2, 0.58) * (0.55 + 0.45 * size);
-    envelope.gain.setValueAtTime(level, now);
-    envelope.gain.setValueAtTime(level, now + duration * 0.35);
-    envelope.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    envelope.gain.setValueAtTime(level, when);
+    envelope.gain.setValueAtTime(level, when + duration * 0.35);
+    envelope.gain.exponentialRampToValueAtTime(0.001, when + duration);
     source.connect(envelope).connect(this.createPanner(pos));
-    source.start(now);
-    source.stop(now + duration);
+    source.start(when);
+    source.stop(when + duration);
   }
 
   public playExtinguisherImpact(

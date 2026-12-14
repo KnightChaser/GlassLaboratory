@@ -178,7 +178,8 @@ export class PhysicsWorld {
 
     // Keep the strongest closing contact per body pair, even for a compound base.
     // Dispatch after draining so fracture cannot invalidate the manifold being read.
-    const events = new Map<number, Map<number, { impact: CollisionImpact; fire: () => void }>>();
+    type Contact = { impact: CollisionImpact; fire: () => void; floorOrWall: boolean };
+    const events = new Map<number, Map<number, Contact>>();
     this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
       const a = this.colliderToBody.get(h1), b = this.colliderToBody.get(h2);
@@ -188,7 +189,7 @@ export class PhysicsWorld {
       const shard = t1 === 'glass_shard' ? a : t2 === 'glass_shard' ? b : undefined;
       if (!other && !shard) return;
       const low = Math.min(a.handle, b.handle), high = Math.max(a.handle, b.handle);
-      const pairs = events.get(low) ?? new Map<number, { impact: CollisionImpact; fire: () => void }>();
+      const pairs = events.get(low) ?? new Map<number, Contact>();
       this.world.contactPair(this.world.getCollider(h1), this.world.getCollider(h2), (m, flipped) => {
         const normal = new THREE.Vector3().copy(m.normal());
         if (flipped) normal.negate();
@@ -203,11 +204,15 @@ export class PhysicsWorld {
             else if (shard && other) this.callbacks.onExtinguisherShardImpact?.(shard.handle, impact);
             else if (shard) this.callbacks.onShardImpact?.(shard.handle, impact);
           };
-          pairs.set(high, { impact, fire });
+          pairs.set(high, { impact, fire, floorOrWall: other === 'world' });
           events.set(low, pairs);
         }
       });
     });
-    for (const pairs of events.values()) for (const event of pairs.values()) event.fire();
+    // A glass break schedules its own synchronized thud. Give it priority
+    // over the same strike's floor event, regardless of collider order.
+    const pending = Array.from(events.values()).flatMap(pairs => Array.from(pairs.values()));
+    pending.sort((a, b) => Number(a.floorOrWall) - Number(b.floorOrWall) || b.impact.speed - a.impact.speed);
+    for (const event of pending) event.fire();
   }
 }
