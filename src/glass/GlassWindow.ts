@@ -2,11 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
-import {
-  createSpiderwebCrackTextures,
-  generateGlassShards,
-  SpiderwebTextures,
-} from './GlassFracture';
+import { extrude, fracture, supported } from './GlassFracture';
 
 interface ActiveShard {
   mesh: THREE.Mesh;
@@ -19,13 +15,16 @@ export class GlassWindow {
   private readonly scene: THREE.Scene;
   private readonly physics: PhysicsWorld;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
-  private readonly shardFaceMat: THREE.MeshPhysicalMaterial;
   private readonly edgeMat: THREE.MeshPhysicalMaterial;
-  private readonly attachedShardMat: THREE.MeshPhysicalMaterial;
 
   private intactMesh: THREE.Mesh | null = null;
   private intactBody: RAPIER.RigidBody | null = null;
-  private crackTextures: SpiderwebTextures | null = null;
+  private pattern?: ReturnType<typeof fracture>;
+  private readonly attached: THREE.Mesh;
+  private readonly cracks = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })
+  );
   private shards: ActiveShard[] = [];
   private shardByHandle = new Map<number, ActiveShard>();
 
@@ -44,7 +43,7 @@ export class GlassWindow {
       color: '#ffffff',
       transmission: 0.95,
       ior: 1.52,
-      thickness: 0.018,
+      thickness: WINDOW_SPEC.thickness,
       roughness: 0.055,
       roughnessMap: smudgeTex,
       clearcoat: 1.0,
@@ -53,20 +52,6 @@ export class GlassWindow {
       envMapIntensity: 2.1,
       attenuationColor: new THREE.Color('#cfeae0'),
       attenuationDistance: 0.45,
-    });
-
-    this.shardFaceMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      transmission: 0.96,
-      ior: 1.52,
-      thickness: 0.014,
-      roughness: 0.03,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      metalness: 0.0,
-      envMapIntensity: 2.3,
-      attenuationColor: new THREE.Color('#c8e8dc'),
-      attenuationDistance: 0.4,
     });
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
@@ -80,26 +65,8 @@ export class GlassWindow {
       envMapIntensity: 2.0,
     });
 
-    const placeholderTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
-    placeholderTex.needsUpdate = true;
-
-    this.attachedShardMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      transmission: 0.92,
-      ior: 1.52,
-      thickness: 0.014,
-      roughness: 0.14,
-      roughnessMap: placeholderTex,
-      bumpMap: placeholderTex,
-      bumpScale: 0.015,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      metalness: 0.0,
-      envMapIntensity: 2.2,
-      attenuationColor: new THREE.Color('#c8e8dc'),
-      attenuationDistance: 0.4,
-    });
-
+    this.attached = new THREE.Mesh(new THREE.BufferGeometry(), [this.glassMat, this.edgeMat]);
+    this.attached.receiveShadow = true;
     this.createIntactPane();
   }
 
@@ -152,175 +119,109 @@ export class GlassWindow {
     const impactU = worldImpactPoint.x - paneLeft;
     const impactV = worldImpactPoint.y - paneBottom;
 
-    this.crackTextures = createSpiderwebCrackTextures(paneW, paneH, impactU, impactV);
-    this.attachedShardMat.roughnessMap = this.crackTextures.roughnessMap;
-    this.attachedShardMat.bumpMap = this.crackTextures.bumpMap;
-    this.attachedShardMat.needsUpdate = true;
-
-    const specs = generateGlassShards(
-      paneW,
-      paneH,
-      WINDOW_SPEC.thickness,
-      impactU,
-      impactV,
-      impactSpeed
-    );
-
-    const identityQuat = new THREE.Quaternion();
-    const impulseScale = THREE.MathUtils.clamp(impactSpeed * 0.45, 1.5, 6.5);
-
-    for (const spec of specs) {
-      const wx = paneLeft + spec.localCenter.x;
-      const wy = paneBottom + spec.localCenter.y;
-      const wz = WINDOW_SPEC.z;
-
-      const faceMat = spec.isEdgeAnchored ? this.attachedShardMat : this.shardFaceMat;
-      const mesh = new THREE.Mesh(spec.geometry, [faceMat, this.edgeMat]);
-      mesh.position.set(wx, wy, wz);
-      mesh.castShadow = false;
+    this.pattern = fracture(paneW, paneH, new THREE.Vector2(impactU, impactV), impactSpeed);
+    for (const f of this.pattern.fragments) {
+      const { geometry, hull } = extrude(f, paneW, paneH, WINDOW_SPEC.thickness);
+      const mesh = new THREE.Mesh(geometry, [this.glassMat, this.edgeMat]);
+      mesh.position.set(paneLeft + f.center.x, paneBottom + f.center.y, WINDOW_SPEC.z);
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
 
-      const body = this.physics.createShardBody(
-        new THREE.Vector3(wx, wy, wz),
-        identityQuat,
-        spec.hullVertices,
-        spec.isEdgeAnchored
-      );
-
-      if (!spec.isEdgeAnchored) {
-        const dx = wx - worldImpactPoint.x;
-        const dy = wy - worldImpactPoint.y;
-        const dist = Math.max(0.08, Math.hypot(dx, dy));
-        const falloff = 1.0 / (1.0 + dist * 1.4);
-
-        const vx = (dx / dist) * impulseScale * falloff * 0.65 + (Math.random() - 0.5) * 0.8;
-        const vy = (dy / dist) * impulseScale * falloff * 0.45 + (Math.random() - 0.3) * 0.6;
-        const vz = -impulseScale * (0.45 + falloff * 0.9) - Math.random() * 1.2;
-
-        body.setLinvel({ x: vx, y: vy, z: vz }, true);
-        body.setAngvel(
-          {
-            x: (Math.random() - 0.5) * 14,
-            y: (Math.random() - 0.5) * 14,
-            z: (Math.random() - 0.5) * 14,
-          },
-          true
-        );
-      }
-
-      const shard: ActiveShard = {
-        mesh,
-        body,
-        area: spec.area,
-        isStatic: spec.isEdgeAnchored,
-      };
+      const body = this.physics.createShardBody(mesh.position, mesh.quaternion, hull, true);
+      const shard = { mesh, body, area: f.area, isStatic: true };
       this.shards.push(shard);
       this.shardByHandle.set(body.handle, shard);
     }
-
-    // Spawn 14 tiny micro-splinters right at the impact point
-    const splinterCount = 14;
-    for (let i = 0; i < splinterCount; i++) {
-      const s = 0.012 + Math.random() * 0.018;
-      const shape = new THREE.Shape();
-      shape.moveTo(-s, -s * 0.5);
-      shape.lineTo(s * 0.8, -s * 0.3);
-      shape.lineTo(s * 0.2, s);
-      shape.closePath();
-
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: WINDOW_SPEC.thickness * 0.8,
-        bevelEnabled: false,
-      });
-      geo.translate(0, 0, -WINDOW_SPEC.thickness * 0.4);
-
-      const sx = worldImpactPoint.x + (Math.random() - 0.5) * 0.22;
-      const sy = worldImpactPoint.y + (Math.random() - 0.5) * 0.22;
-      const sz = WINDOW_SPEC.z + (Math.random() - 0.5) * 0.02;
-
-      const mesh = new THREE.Mesh(geo, [this.shardFaceMat, this.edgeMat]);
-      mesh.position.set(sx, sy, sz);
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
-
-      const hull = new Float32Array([
-        -s, -s * 0.5, 0.005,
-        s * 0.8, -s * 0.3, 0.005,
-        s * 0.2, s, 0.005,
-        -s, -s * 0.5, -0.005,
-        s * 0.8, -s * 0.3, -0.005,
-        s * 0.2, s, -0.005,
-      ]);
-      const body = this.physics.createShardBody(
-        new THREE.Vector3(sx, sy, sz),
-        identityQuat,
-        hull,
-        false
-      );
-      body.setLinvel(
-        {
-          x: (Math.random() - 0.5) * 3.2,
-          y: (Math.random() - 0.2) * 2.4,
-          z: -impulseScale * (0.6 + Math.random() * 0.8),
-        },
-        true
-      );
-      body.setAngvel(
-        {
-          x: (Math.random() - 0.5) * 22,
-          y: (Math.random() - 0.5) * 22,
-          z: (Math.random() - 0.5) * 22,
-        },
-        true
-      );
-
-      const splinter: ActiveShard = { mesh, body, area: s * s, isStatic: false };
-      this.shards.push(splinter);
-      this.shardByHandle.set(body.handle, splinter);
-    }
+    this.cracks.position.set(paneLeft, paneBottom, WINDOW_SPEC.z);
+    this.scene.add(this.cracks, this.attached);
+    this.damage(worldImpactPoint, impactSpeed);
   }
 
-  public hitAttachedShard(
-    bodyHandle: number,
-    impactPoint: THREE.Vector3,
-    impactSpeed: number
-  ): boolean {
-    const target = this.shardByHandle.get(bodyHandle);
-    if (!target || !target.isStatic) return false;
+  public hitAttachedShard(handle: number, point: THREE.Vector3, speed: number): boolean {
+    const target = this.shardByHandle.get(handle);
+    if (!target?.isStatic) return false;
+    this.damage(point, speed, target);
+    return true;
+  }
 
-    const impulseScale = THREE.MathUtils.clamp(impactSpeed * 0.4, 1.2, 5.0);
-    let knockedAny = false;
+  private damage(point: THREE.Vector3, speed: number, target?: ActiveShard): void {
+    const { fragments, seams } = this.pattern!;
+    const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61) * (target ? 0.82 : 1);
+    const loose = new Set<number>();
+    this.shards.forEach((s, i) => {
+      const p = s.mesh.position;
+      if (!s.isStatic || s === target || Math.hypot(p.x - point.x, p.y - point.y) < radius) {
+        loose.add(i);
+      }
+    });
+    const remaining = supported(fragments, loose);
+    this.shards.forEach((s, i) => {
+      if (!s.isStatic || remaining.has(i)) return;
+      s.isStatic = false;
+      this.scene.add(s.mesh);
+      s.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      // Unsupported plates start from rest and fall under gravity.
+      if (!loose.has(i)) return;
+      const dx = s.mesh.position.x - point.x, dy = s.mesh.position.y - point.y;
+      const distance = Math.max(0.06, Math.hypot(dx, dy));
+      const kick = Math.min(7, speed * 0.48) / (1 + 2 * distance);
+      const spin = THREE.MathUtils.randFloatSpread;
+      s.body.setLinvel({
+        x: kick * (dx / distance * 0.52 + spin(0.15)),
+        y: kick * (dy / distance * 0.42 + spin(0.15)),
+        z: -kick * (1 + spin(0.48)),
+      }, true);
+      s.body.setAngvel({ x: spin(12), y: spin(12), z: spin(16) }, true);
+    });
 
-    for (const s of this.shards) {
-      if (!s.isStatic) continue;
-      const p = s.body.translation();
-      const dist = Math.hypot(p.x - impactPoint.x, p.y - impactPoint.y);
-      if (s === target || dist <= 0.42) {
-        s.isStatic = false;
-        s.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-        s.body.setLinvel(
-          {
-            x: (p.x - impactPoint.x) * 1.5 + (Math.random() - 0.5) * 0.8,
-            y: (p.y - impactPoint.y) * 1.2 + 0.3,
-            z: -impulseScale * (0.5 + Math.random() * 0.5),
-          },
-          true
-        );
-        s.body.setAngvel(
-          {
-            x: (Math.random() - 0.5) * 10,
-            y: (Math.random() - 0.5) * 10,
-            z: (Math.random() - 0.5) * 10,
-          },
-          true
-        );
-        knockedAny = true;
+    this.batchAttached(remaining);
+
+    // Fade across intact seams and catch light along newly exposed rims.
+    const lines: number[] = [];
+    const colors: number[] = [];
+    for (const { a, b, left, right } of seams) {
+      if (!remaining.has(left) && !remaining.has(right)) continue;
+      const exposed = remaining.has(left) !== remaining.has(right);
+      const alpha = exposed ? 0.96 : 0.22 + 0.28 * Math.abs(Math.sin(37 * a.x + b.y));
+      for (const z of [-1, 1]) {
+        const depth = z * (WINDOW_SPEC.thickness / 2 + 0.0001);
+        lines.push(a.x, a.y, depth, b.x, b.y, depth);
+        colors.push(0.68, 1, 0.94, alpha, 0.88, 1, 1, exposed ? 0.86 : alpha * 0.55);
       }
     }
+    this.cracks.geometry.dispose();
+    this.cracks.geometry = new THREE.BufferGeometry();
+    this.cracks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    this.cracks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  }
 
-    return knockedAny;
+  // Fixed pieces share two draw calls until the next hit. Keep the original
+  // mesh off-scene until it detaches so it can immediately follow its body.
+  private batchAttached(remaining: Set<number>): void {
+    this.attached.geometry.dispose();
+    const batch = new THREE.BufferGeometry();
+    this.attached.geometry = batch;
+    this.attached.visible = remaining.size > 0;
+    if (!remaining.size) return;
+
+    const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
+    for (const material of [0, 1]) {
+      const start = positions.length / 3;
+      for (const index of remaining) {
+        const mesh = this.shards[index].mesh;
+        const { position, normal, uv } = mesh.geometry.attributes;
+        const group = mesh.geometry.groups[material];
+        for (let i = group.start; i < group.start + group.count; i++) {
+          positions.push(position.getX(i) + mesh.position.x, position.getY(i) + mesh.position.y,
+            position.getZ(i) + mesh.position.z);
+          normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+          uvs.push(uv.getX(i), uv.getY(i));
+        }
+      }
+      batch.addGroup(start, positions.length / 3 - start, material);
+    }
+    batch.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    batch.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    batch.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   }
 
   public getShardArea(bodyHandle: number): number {
@@ -340,11 +241,12 @@ export class GlassWindow {
       const dist = Math.hypot(dx, dz);
       if (dist < 0.48 && dist > 0.02) {
         const push = (0.48 - dist) * 2.2;
+        const scale = Math.min(1, s.body.mass() * 28);
         s.body.applyImpulse(
           {
-            x: (dx / dist) * push * 0.02 + playerVel.x * 0.004,
-            y: 0.004,
-            z: (dz / dist) * push * 0.02 + playerVel.z * 0.004,
+            x: scale * ((dx / dist) * push * 0.02 + playerVel.x * 0.004),
+            y: scale * 0.004,
+            z: scale * ((dz / dist) * push * 0.02 + playerVel.z * 0.004),
           },
           true
         );
@@ -372,14 +274,10 @@ export class GlassWindow {
     this.shardByHandle.clear();
     this.isShattered = false;
 
-    if (this.crackTextures) {
-      this.crackTextures.bumpMap.dispose();
-      this.crackTextures.roughnessMap.dispose();
-      this.crackTextures = null;
-    }
-
-    if (!this.intactMesh) {
-      this.createIntactPane();
-    }
+    this.scene.remove(this.cracks, this.attached);
+    this.attached.geometry.dispose();
+    this.cracks.geometry.dispose();
+    this.pattern = undefined;
+    if (!this.intactMesh) this.createIntactPane();
   }
 }

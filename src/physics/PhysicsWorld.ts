@@ -20,6 +20,7 @@ export class PhysicsWorld {
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly colliderTags = new Map<number, BodyTag>();
   private readonly colliderToBody = new Map<number, RAPIER.RigidBody>();
+  private extinguisher?: RAPIER.RigidBody;
   private callbacks: PhysicsCallbacks = {};
 
   private constructor(world: RAPIER.World) {
@@ -67,6 +68,7 @@ export class PhysicsWorld {
     const body = this.world.createRigidBody(bodyDesc);
 
     // Main cylinder collider (radius 0.076m, half-height 0.25m)
+    this.extinguisher = body;
     const cylDesc = RAPIER.ColliderDesc.cylinder(0.25, 0.076)
       .setDensity(4.2)
       .setFriction(0.68)
@@ -137,6 +139,7 @@ export class PhysicsWorld {
 
   public step(dt: number): void {
     this.world.timestep = Math.min(dt, 1 / 30);
+    const incoming = this.extinguisher?.linvel();
     this.world.step(this.eventQueue);
 
     this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
@@ -153,36 +156,25 @@ export class PhysicsWorld {
       const relSpeed = Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z);
 
       // Extinguisher hitting intact glass pane
-      if (
-        (tag1 === 'extinguisher' && tag2 === 'glass_pane') ||
-        (tag2 === 'extinguisher' && tag1 === 'glass_pane')
-      ) {
-        const extBody = tag1 === 'extinguisher' ? body1 : body2;
-        const ep = extBody.translation();
-        this.callbacks.onExtinguisherGlassImpact?.({
-          point: new THREE.Vector3(ep.x, ep.y, ep.z),
-          speed: relSpeed,
+      const other = tag1 === 'extinguisher' ? tag2 : tag2 === 'extinguisher' ? tag1 : undefined;
+      if (other === 'glass_pane' || other === 'glass_shard') {
+        const glass = tag1 === 'extinguisher' ? body2 : body1;
+        const fixed = glass.isFixed();
+        const speed = fixed && incoming ? Math.abs(incoming.z) : relSpeed;
+        if (other === 'glass_shard' && speed < 1.6) return;
+        const p = this.extinguisher!.translation();
+        const point = new THREE.Vector3(p.x, p.y, glass.translation().z);
+        this.world.contactPair(this.world.getCollider(handle1), this.world.getCollider(handle2), manifold => {
+          if (manifold.numSolverContacts()) {
+            const contact = manifold.solverContactPoint(0);
+            point.set(contact.x, contact.y, contact.z);
+          }
         });
+        if (other === 'glass_pane') this.callbacks.onExtinguisherGlassImpact?.({ point, speed });
+        else this.callbacks.onExtinguisherShardImpact?.(glass.handle, { point, speed });
         return;
       }
 
-      // Extinguisher hitting a glass shard (e.g., attached frame remnant)
-      if (
-        (tag1 === 'extinguisher' && tag2 === 'glass_shard') ||
-        (tag2 === 'extinguisher' && tag1 === 'glass_shard')
-      ) {
-        if (relSpeed >= 1.6) {
-          const shardBody = tag1 === 'glass_shard' ? body1 : body2;
-          const sp = shardBody.translation();
-          this.callbacks.onExtinguisherShardImpact?.(shardBody.handle, {
-            point: new THREE.Vector3(sp.x, sp.y, sp.z),
-            speed: relSpeed,
-          });
-        }
-        return;
-      }
-
-      // Extinguisher hitting world
       if (
         (tag1 === 'extinguisher' && tag2 === 'world') ||
         (tag2 === 'extinguisher' && tag1 === 'world')
