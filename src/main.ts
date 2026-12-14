@@ -120,12 +120,11 @@ async function bootstrap(): Promise<void> {
   let lastTime = performance.now();
   function animate(now: number): void {
     requestAnimationFrame(animate);
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    physics.advance((now - lastTime) / 1000, dt => {
+      controller.update(dt);
+      glassWindow.nudgeShardsNear(camera.position, controller.playerVel, dt);
+    });
     lastTime = now;
-
-    controller.update(dt);
-    glassWindow.nudgeShardsNear(camera.position, (controller as unknown as { playerVel: THREE.Vector3 }).playerVel);
-    physics.step(dt);
     extinguisher.syncFromPhysics();
     glassWindow.syncFromPhysics();
     audio.updateListener(camera);

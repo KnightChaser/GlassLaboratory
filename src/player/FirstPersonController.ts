@@ -40,7 +40,7 @@ export class FirstPersonController {
   private readonly startPos = new THREE.Vector3(-0.2, 1.65, 1.85);
   private readonly heldPos = new THREE.Vector3();
   private readonly heldQuat = new THREE.Quaternion();
-  private readonly playerVel = new THREE.Vector3();
+  public readonly playerVel = new THREE.Vector3();
   private lookLagX = 0;
   private lookLagY = 0;
 
@@ -253,6 +253,7 @@ export class FirstPersonController {
   }
 
   public update(dt: number): void {
+    this.playerVel.set(0, 0, 0);
     // Movement
     if (this.isLocked || this.isFallbackActive) {
       const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(
@@ -270,7 +271,6 @@ export class FirstPersonController {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
 
-      this.playerVel.set(0, 0, 0);
       if (move.lengthSq() > 0) {
         move.normalize();
         const isSprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');

@@ -21,10 +21,13 @@ export class PhysicsWorld {
   private readonly colliderTags = new Map<number, BodyTag>();
   private readonly colliderToBody = new Map<number, RAPIER.RigidBody>();
   private extinguisher?: RAPIER.RigidBody;
+  private accumulated = 0;
+  public static readonly dt = 1 / 120;
   private callbacks: PhysicsCallbacks = {};
 
   private constructor(world: RAPIER.World) {
     this.world = world;
+    world.timestep = PhysicsWorld.dt;
     this.eventQueue = new RAPIER.EventQueue(true);
   }
 
@@ -43,7 +46,7 @@ export class PhysicsWorld {
     halfExtents: THREE.Vector3,
     tag: BodyTag = 'world',
     friction = 0.7,
-    restitution = 0.15
+    restitution = 0.06
   ): RAPIER.RigidBody {
     const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z);
     const body = this.world.createRigidBody(bodyDesc);
@@ -63,16 +66,17 @@ export class PhysicsWorld {
       .setTranslation(position.x, position.y, position.z)
       .setCcdEnabled(true)
       .setLinearDamping(0.12)
-      .setAngularDamping(0.45);
+      .setAngularDamping(0.72);
 
     const body = this.world.createRigidBody(bodyDesc);
 
     // Main cylinder collider (radius 0.076m, half-height 0.25m)
     this.extinguisher = body;
+    // Six kg total, weighted toward the base. Explicit masses avoid double-counting overlapping volumes.
     const cylDesc = RAPIER.ColliderDesc.cylinder(0.25, 0.076)
-      .setDensity(4.2)
+      .setMass(5.25)
       .setFriction(0.68)
-      .setRestitution(0.12)
+      .setRestitution(0.07)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(cylDesc, body);
@@ -82,9 +86,9 @@ export class PhysicsWorld {
     // Compound square base cradle collider so the rectangular stand never clips into floors/walls
     const baseDesc = RAPIER.ColliderDesc.cuboid(0.115, 0.045, 0.115)
       .setTranslation(0, -0.205, 0)
-      .setDensity(2.0)
+      .setMass(0.75)
       .setFriction(0.72)
-      .setRestitution(0.1)
+      .setRestitution(0.035)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     const baseCol = this.world.createCollider(baseDesc, body);
     this.colliderTags.set(baseCol.handle, 'extinguisher');
@@ -100,9 +104,9 @@ export class PhysicsWorld {
   ): RAPIER.RigidBody {
     const bodyDesc = isStatic
       ? RAPIER.RigidBodyDesc.fixed()
-      : RAPIER.RigidBodyDesc.dynamic()
-          .setLinearDamping(0.12)
-          .setAngularDamping(0.25);
+      : RAPIER.RigidBodyDesc.dynamic();
+    // Fixed remnants inherit these coefficients when they become dynamic.
+    bodyDesc.setLinearDamping(0.08).setAngularDamping(0.52);
 
     bodyDesc
       .setTranslation(position.x, position.y, position.z)
@@ -116,9 +120,9 @@ export class PhysicsWorld {
     }
 
     colliderDesc
-      .setDensity(2.5)
+      .setDensity(2500) // kg/m³
       .setFriction(0.65)
-      .setRestitution(0.14)
+      .setRestitution(0.09)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
     const collider = this.world.createCollider(colliderDesc, body);
@@ -137,8 +141,17 @@ export class PhysicsWorld {
     this.world.removeRigidBody(body);
   }
 
-  public step(dt: number): void {
-    this.world.timestep = Math.min(dt, 1 / 30);
+  public advance(elapsed: number, beforeStep: (dt: number) => void): void {
+    // Discard long background pauses and bound work after a slow frame.
+    this.accumulated += Math.min(Math.max(elapsed, 0), 0.1);
+    while (this.accumulated + 1e-10 >= PhysicsWorld.dt) {
+      beforeStep(PhysicsWorld.dt);
+      this.step();
+      this.accumulated -= PhysicsWorld.dt;
+    }
+  }
+
+  private step(): void {
     const incoming = this.extinguisher?.linvel();
     this.world.step(this.eventQueue);
 

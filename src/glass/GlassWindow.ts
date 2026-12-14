@@ -228,7 +228,7 @@ export class GlassWindow {
     return this.shardByHandle.get(bodyHandle)?.area ?? 0.03;
   }
 
-  public nudgeShardsNear(playerPos: THREE.Vector3, playerVel: THREE.Vector3): void {
+  public nudgeShardsNear(playerPos: THREE.Vector3, playerVel: THREE.Vector3, dt: number): void {
     const speed = Math.hypot(playerVel.x, playerVel.z);
     if (speed < 0.2 || !this.isShattered) return;
 
@@ -240,16 +240,13 @@ export class GlassWindow {
       const dz = p.z - playerPos.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.48 && dist > 0.02) {
-        const push = (0.48 - dist) * 2.2;
-        const scale = Math.min(1, s.body.mass() * 28);
-        s.body.applyImpulse(
-          {
-            x: scale * ((dx / dist) * push * 0.02 + playerVel.x * 0.004),
-            y: scale * 0.004,
-            z: scale * ((dz / dist) * push * 0.02 + playerVel.z * 0.004),
-          },
-          true
-        );
+        // Bound foot contact by acceleration for chips and force for heavy plates.
+        const scale = dt * Math.min(8 * s.body.mass(), 6) * (1 - dist / 0.48);
+        s.body.applyImpulse({
+          x: scale * (2 * dx / dist + playerVel.x),
+          y: scale * 0.6,
+          z: scale * (2 * dz / dist + playerVel.z),
+        }, true);
       }
     }
   }
