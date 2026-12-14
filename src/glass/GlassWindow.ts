@@ -43,28 +43,27 @@ export class GlassWindow {
 
     this.glassMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
-      transmission: 0.95,
+      transmission: 0.992,
       ior: 1.52,
       thickness: WINDOW_SPEC.thickness,
-      roughness: 0.055,
+      roughness: 0.095,
       roughnessMap: smudgeTex,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      specularIntensity: 0.94,
       metalness: 0.0,
-      envMapIntensity: 2.1,
+      envMapIntensity: 0.85,
       attenuationColor: new THREE.Color('#cfeae0'),
-      attenuationDistance: 0.45,
+      attenuationDistance: 1.6,
     });
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
-      color: '#9ad4c2',
-      transmission: 0.55,
+      color: '#d4ebe3',
+      transmission: 0.79,
+      thickness: 0.032,
       ior: 1.52,
       roughness: 0.16,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.08,
+
       metalness: 0.0,
-      envMapIntensity: 2.0,
+      envMapIntensity: 0.95,
     });
 
     this.attached = new THREE.Mesh(new THREE.BufferGeometry(), [this.glassMat, this.edgeMat]);
@@ -244,11 +243,11 @@ export class GlassWindow {
     for (const { a, b, left, right } of seams) {
       if (!remaining.has(left) && !remaining.has(right)) continue;
       const exposed = remaining.has(left) !== remaining.has(right);
-      const alpha = exposed ? 0.96 : 0.22 + 0.28 * Math.abs(Math.sin(37 * a.x + b.y));
+      const alpha = exposed ? 0.72 : 0.20 + 0.24 * Math.abs(Math.sin(37 * a.x + b.y));
       for (const z of [-1, 1]) {
         const depth = z * (WINDOW_SPEC.thickness / 2 + 0.0001);
         lines.push(a.x, a.y, depth, b.x, b.y, depth);
-        colors.push(0.68, 1, 0.94, alpha, 0.88, 1, 1, exposed ? 0.86 : alpha * 0.55);
+        colors.push(0.68, 1, 0.94, alpha, 0.88, 1, 1, exposed ? 0.56 : alpha * 0.55);
       }
     }
     this.cracks.geometry.dispose();
@@ -267,21 +266,33 @@ export class GlassWindow {
     if (!remaining.size) return;
 
     const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
-    for (const material of [0, 1]) {
-      const start = positions.length / 3;
-      for (const index of remaining) {
-        const mesh = this.shards[index].mesh;
-        const { position, normal, uv } = mesh.geometry.attributes;
-        const group = mesh.geometry.groups[material];
-        for (let i = group.start; i < group.start + group.count; i++) {
-          positions.push(position.getX(i) + mesh.position.x, position.getY(i) + mesh.position.y,
-            position.getZ(i) + mesh.position.z);
-          normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-          uvs.push(uv.getX(i), uv.getY(i));
-        }
+    // The intact portion has two continuous faces. Internal sidewalls at a
+    // shared cut would refract the background again at grazing angles.
+    for (const index of remaining) {
+      const mesh = this.shards[index].mesh;
+      const { position, normal, uv } = mesh.geometry.attributes;
+      const group = mesh.geometry.groups[0];
+      for (let i = group.start; i < group.start + group.count; i++) {
+        positions.push(position.getX(i) + mesh.position.x, position.getY(i) + mesh.position.y,
+          position.getZ(i) + mesh.position.z);
+        normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+        uvs.push(uv.getX(i), uv.getY(i));
       }
-      batch.addGroup(start, positions.length / 3 - start, material);
     }
+    batch.addGroup(0, positions.length / 3, 0);
+    const edgeStart = positions.length / 3;
+    const half = WINDOW_SPEC.thickness / 2;
+    for (const { a, b, left, right } of this.pattern!.seams) {
+      if (remaining.has(left) === remaining.has(right)) continue;
+      const [p, q] = remaining.has(left) ? [a, b] : [b, a];
+      const n = new THREE.Vector2(q.y - p.y, p.x - q.x).normalize();
+      for (const [v, z] of [[p, -half], [q, -half], [q, half], [p, -half], [q, half], [p, half]] as const) {
+        positions.push(v.x + this.cracks.position.x, v.y + this.cracks.position.y, WINDOW_SPEC.z + z);
+        normals.push(n.x, n.y, 0);
+        uvs.push(0, 0);
+      }
+    }
+    batch.addGroup(edgeStart, positions.length / 3 - edgeStart, 1);
     batch.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     batch.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     batch.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
