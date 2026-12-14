@@ -11,7 +11,13 @@ export class PaneDamage {
   private cooldown = 0;
   public pattern?: Pattern;
 
-  constructor(private width: number, private height: number) {}
+  private readonly width: number;
+  private readonly height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
 
   public advance(dt: number): void {
     this.cooldown = Math.max(0, this.cooldown - dt);
