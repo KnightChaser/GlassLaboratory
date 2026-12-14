@@ -10,15 +10,16 @@ export interface ShardSpec {
 }
 
 /**
- * Generates radial + irregular Voronoi glass shards centered around an impact point (u, v)
- * in pane coordinates [0, width] x [0, height].
+ * Generates radial-ray-aligned Voronoi glass shards centered around an impact point (u, v)
+ * in pane coordinates [0, width] x [0, height], scaled by impactSpeed.
  */
 export function generateGlassShards(
   width: number,
   height: number,
   thickness: number,
   impactU: number,
-  impactV: number
+  impactV: number,
+  impactSpeed = 8.0
 ): ShardSpec[] {
   const points: [number, number][] = [];
 
@@ -28,19 +29,20 @@ export function generateGlassShards(
   // Impact center
   points.push([clampU, clampV]);
 
-  // Concentric radial rings around impact for spiderweb fracture
-  const rings = [
-    { radius: 0.065, count: 7 },
-    { radius: 0.16, count: 11 },
-    { radius: 0.32, count: 14 },
-    { radius: 0.58, count: 16 },
-  ];
+  // 13 primary radial crack rays with organic angular jitter
+  const rayCount = 13;
+  const baseAngle = Math.random() * Math.PI * 2;
+  const rays: number[] = [];
+  for (let r = 0; r < rayCount; r++) {
+    rays.push(baseAngle + (r / rayCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22);
+  }
 
-  for (const ring of rings) {
-    const angleOffset = Math.random() * Math.PI * 2;
-    for (let i = 0; i < ring.count; i++) {
-      const a = angleOffset + (i / ring.count) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
-      const r = ring.radius * (0.82 + Math.random() * 0.36);
+  // Concentric rings aligned along radial rays for authentic spiderweb fracture
+  const ringRadii = [0.04, 0.10, 0.20, 0.36, 0.60, 0.95];
+  for (const baseR of ringRadii) {
+    for (const rayAngle of rays) {
+      const a = rayAngle + (Math.random() - 0.5) * 0.14;
+      const r = baseR * (0.86 + Math.random() * 0.28);
       const px = clampU + Math.cos(a) * r;
       const py = clampV + Math.sin(a) * r;
       if (px > 0.02 && px < width - 0.02 && py > 0.02 && py < height - 0.02) {
@@ -50,12 +52,12 @@ export function generateGlassShards(
   }
 
   // Outer irregular points covering the rest of the pane
-  const outerCount = 34;
+  const outerCount = 28;
   for (let i = 0; i < outerCount; i++) {
     const px = 0.04 + Math.random() * (width - 0.08);
     const py = 0.04 + Math.random() * (height - 0.08);
     const dist = Math.hypot(px - clampU, py - clampV);
-    if (dist > 0.45) {
+    if (dist > 0.65) {
       points.push([px, py]);
     }
   }
@@ -63,17 +65,16 @@ export function generateGlassShards(
   const delaunay = Delaunay.from(points);
   const voronoi = delaunay.voronoi([0, 0, width, height]);
 
+  const breakRadius = THREE.MathUtils.clamp(0.45 + impactSpeed * 0.065, 0.55, 1.25);
   const shards: ShardSpec[] = [];
 
   for (let i = 0; i < points.length; i++) {
     const poly = voronoi.cellPolygon(i);
     if (!poly || poly.length < 4) continue;
 
-    // Remove closing duplicate vertex
     const verts = poly.slice(0, poly.length - 1);
     if (verts.length < 3) continue;
 
-    // Compute centroid & area
     let cx = 0;
     let cy = 0;
     let area = 0;
@@ -86,13 +87,12 @@ export function generateGlassShards(
       cy += (y0 + y1) * cross;
     }
     area *= 0.5;
-    if (Math.abs(area) < 0.0004) continue;
+    if (Math.abs(area) < 0.0003) continue;
 
     cx /= 6 * area;
     cy /= 6 * area;
     area = Math.abs(area);
 
-    // Build 2D shape relative to centroid
     const shape = new THREE.Shape();
     verts.forEach(([vx, vy], idx) => {
       const lx = vx - cx;
@@ -107,10 +107,8 @@ export function generateGlassShards(
       bevelEnabled: false,
       curveSegments: 1,
     });
-    // Center along Z
     geometry.translate(0, 0, -thickness * 0.5);
 
-    // Convex hull vertices for Rapier
     const hullVertices = new Float32Array(verts.length * 2 * 3);
     const halfT = thickness * 0.5;
     verts.forEach(([vx, vy], idx) => {
@@ -127,12 +125,11 @@ export function generateGlassShards(
       hullVertices[baseBack + 2] = -halfT;
     });
 
-    // Check if shard touches the outer frame and is far enough from impact to stay anchored
     const touchesFrame = verts.some(
-      ([vx, vy]) => vx <= 0.015 || vx >= width - 0.015 || vy <= 0.015 || vy >= height - 0.015
+      ([vx, vy]) => vx <= 0.02 || vx >= width - 0.02 || vy <= 0.02 || vy >= height - 0.02
     );
     const distFromImpact = Math.hypot(cx - clampU, cy - clampV);
-    const isEdgeAnchored = touchesFrame && distFromImpact > 0.72;
+    const isEdgeAnchored = touchesFrame && distFromImpact > breakRadius;
 
     shards.push({
       geometry,

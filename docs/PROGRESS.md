@@ -17,6 +17,9 @@
   - Exported `korean_fire_extinguisher_01_4k.blend` to `public/assets/models/fire_extinguisher.glb` via Blender 5.3 and integrated it in `FireExtinguisher.ts` (scaled to `0.54m`, aligned to physics collider).
   - Rebalanced lighting in `RoomBuilder.ts` and `main.ts` (`toneMappingExposure = 0.94`, `environmentIntensity = 0.42`, directional sunlight `3.8` with `shadow.radius = 2.5`) for natural daylight contrast.
   - Added world-space box UV scaling (`scaleBoxUVs`) for consistent plaster wall scale, concrete-textured exterior deck/parapet, and exterior balcony railing.
+- **Glass Fidelity (Goal 03)**:
+  - Upgraded `GlassFracture.ts` to radial-ray-aligned Voronoi seeds (`13` primary rays, `6` concentric rings) with impact-speed-scaled `breakRadius`.
+  - Upgraded `GlassWindow.ts` with clearcoat optical glass (`shardFaceMat`), specular green-tinted fractured `edgeMat`, `14` dynamic micro-splinters on impact, and `hitAttachedShard` for secondary damage on attached frame remnants.
 
 ## Known Remaining Items
 - Footstep audio (`walking-on-a-wooden-floor-*.mp3`) is available in the source pack and can be wired to `FirstPersonController` walk cycles in a future pass.

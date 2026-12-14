@@ -15,6 +15,7 @@ export class GlassWindow {
   private readonly scene: THREE.Scene;
   private readonly physics: PhysicsWorld;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
+  private readonly shardFaceMat: THREE.MeshPhysicalMaterial;
   private readonly edgeMat: THREE.MeshPhysicalMaterial;
 
   private intactMesh: THREE.Mesh | null = null;
@@ -38,21 +39,39 @@ export class GlassWindow {
       transmission: 0.95,
       ior: 1.52,
       thickness: 0.018,
-      roughness: 0.09,
+      roughness: 0.055,
       roughnessMap: smudgeTex,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
       metalness: 0.0,
-      envMapIntensity: 1.9,
-      attenuationColor: new THREE.Color('#ccebe0'),
-      attenuationDistance: 0.55,
+      envMapIntensity: 2.1,
+      attenuationColor: new THREE.Color('#cfeae0'),
+      attenuationDistance: 0.45,
+    });
+
+    this.shardFaceMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff',
+      transmission: 0.96,
+      ior: 1.52,
+      thickness: 0.014,
+      roughness: 0.03,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      metalness: 0.0,
+      envMapIntensity: 2.3,
+      attenuationColor: new THREE.Color('#c8e8dc'),
+      attenuationDistance: 0.4,
     });
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
-      color: '#b7dcd0',
-      transmission: 0.72,
+      color: '#9ad4c2',
+      transmission: 0.55,
       ior: 1.52,
-      roughness: 0.28,
+      roughness: 0.16,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
       metalness: 0.0,
-      envMapIntensity: 1.3,
+      envMapIntensity: 2.0,
     });
 
     this.createIntactPane();
@@ -112,7 +131,8 @@ export class GlassWindow {
       paneH,
       WINDOW_SPEC.thickness,
       impactU,
-      impactV
+      impactV,
+      impactSpeed
     );
 
     const identityQuat = new THREE.Quaternion();
@@ -123,7 +143,7 @@ export class GlassWindow {
       const wy = paneBottom + spec.localCenter.y;
       const wz = WINDOW_SPEC.z;
 
-      const mesh = new THREE.Mesh(spec.geometry, [this.glassMat, this.edgeMat]);
+      const mesh = new THREE.Mesh(spec.geometry, [this.shardFaceMat, this.edgeMat]);
       mesh.position.set(wx, wy, wz);
       mesh.castShadow = false;
       mesh.receiveShadow = true;
@@ -166,6 +186,109 @@ export class GlassWindow {
       this.shards.push(shard);
       this.shardByHandle.set(body.handle, shard);
     }
+
+    // Spawn ~14 tiny micro-splinters near the impact point
+    const splinterCount = 14;
+    for (let i = 0; i < splinterCount; i++) {
+      const s = 0.012 + Math.random() * 0.018;
+      const shape = new THREE.Shape();
+      shape.moveTo(-s, -s * 0.5);
+      shape.lineTo(s * 0.8, -s * 0.3);
+      shape.lineTo(s * 0.2, s);
+      shape.closePath();
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: WINDOW_SPEC.thickness * 0.8,
+        bevelEnabled: false,
+      });
+      geo.translate(0, 0, -WINDOW_SPEC.thickness * 0.4);
+
+      const sx = worldImpactPoint.x + (Math.random() - 0.5) * 0.22;
+      const sy = worldImpactPoint.y + (Math.random() - 0.5) * 0.22;
+      const sz = WINDOW_SPEC.z + (Math.random() - 0.5) * 0.02;
+
+      const mesh = new THREE.Mesh(geo, [this.shardFaceMat, this.edgeMat]);
+      mesh.position.set(sx, sy, sz);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+
+      const hull = new Float32Array([
+        -s, -s * 0.5, 0.005,
+        s * 0.8, -s * 0.3, 0.005,
+        s * 0.2, s, 0.005,
+        -s, -s * 0.5, -0.005,
+        s * 0.8, -s * 0.3, -0.005,
+        s * 0.2, s, -0.005,
+      ]);
+      const body = this.physics.createShardBody(
+        new THREE.Vector3(sx, sy, sz),
+        identityQuat,
+        hull,
+        false
+      );
+      body.setLinvel(
+        {
+          x: (Math.random() - 0.5) * 3.2,
+          y: (Math.random() - 0.2) * 2.4,
+          z: -impulseScale * (0.6 + Math.random() * 0.8),
+        },
+        true
+      );
+      body.setAngvel(
+        {
+          x: (Math.random() - 0.5) * 22,
+          y: (Math.random() - 0.5) * 22,
+          z: (Math.random() - 0.5) * 22,
+        },
+        true
+      );
+
+      const splinter: ActiveShard = { mesh, body, area: s * s, isStatic: false };
+      this.shards.push(splinter);
+      this.shardByHandle.set(body.handle, splinter);
+    }
+  }
+
+  public hitAttachedShard(
+    bodyHandle: number,
+    impactPoint: THREE.Vector3,
+    impactSpeed: number
+  ): boolean {
+    const target = this.shardByHandle.get(bodyHandle);
+    if (!target || !target.isStatic) return false;
+
+    const impulseScale = THREE.MathUtils.clamp(impactSpeed * 0.4, 1.2, 5.0);
+    let knockedAny = false;
+
+    for (const s of this.shards) {
+      if (!s.isStatic) continue;
+      const p = s.body.translation();
+      const dist = Math.hypot(p.x - impactPoint.x, p.y - impactPoint.y);
+      if (s === target || dist <= 0.42) {
+        s.isStatic = false;
+        s.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+        s.body.setLinvel(
+          {
+            x: (p.x - impactPoint.x) * 1.5 + (Math.random() - 0.5) * 0.8,
+            y: (p.y - impactPoint.y) * 1.2 + 0.3,
+            z: -impulseScale * (0.5 + Math.random() * 0.5),
+          },
+          true
+        );
+        s.body.setAngvel(
+          {
+            x: (Math.random() - 0.5) * 10,
+            y: (Math.random() - 0.5) * 10,
+            z: (Math.random() - 0.5) * 10,
+          },
+          true
+        );
+        knockedAny = true;
+      }
+    }
+
+    return knockedAny;
   }
 
   public getShardArea(bodyHandle: number): number {

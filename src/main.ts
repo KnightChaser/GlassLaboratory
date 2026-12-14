@@ -45,6 +45,11 @@ async function bootstrap(): Promise<void> {
         audio.playShatter(impact.point, impact.speed);
       }
     },
+    onExtinguisherShardImpact: (shardHandle, impact) => {
+      if (glassWindow.hitAttachedShard(shardHandle, impact.point, impact.speed)) {
+        audio.playShatter(impact.point, impact.speed * 0.75);
+      }
+    },
     onExtinguisherImpact: (impact) => {
       audio.playExtinguisherImpact(impact.point, impact.speed);
     },

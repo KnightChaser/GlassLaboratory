@@ -10,6 +10,7 @@ export interface CollisionImpact {
 
 export interface PhysicsCallbacks {
   onExtinguisherGlassImpact?: (impact: CollisionImpact) => void;
+  onExtinguisherShardImpact?: (shardHandle: number, impact: CollisionImpact) => void;
   onExtinguisherImpact?: (impact: CollisionImpact) => void;
   onShardImpact?: (shardHandle: number, impact: CollisionImpact) => void;
 }
@@ -151,6 +152,22 @@ export class PhysicsWorld {
           point: new THREE.Vector3(ep.x, ep.y, ep.z),
           speed: relSpeed,
         });
+        return;
+      }
+
+      // Extinguisher hitting a glass shard (e.g., attached frame remnant)
+      if (
+        (tag1 === 'extinguisher' && tag2 === 'glass_shard') ||
+        (tag2 === 'extinguisher' && tag1 === 'glass_shard')
+      ) {
+        if (relSpeed >= 1.6) {
+          const shardBody = tag1 === 'glass_shard' ? body1 : body2;
+          const sp = shardBody.translation();
+          this.callbacks.onExtinguisherShardImpact?.(shardBody.handle, {
+            point: new THREE.Vector3(sp.x, sp.y, sp.z),
+            speed: relSpeed,
+          });
+        }
         return;
       }
 
