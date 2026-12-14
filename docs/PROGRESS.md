@@ -18,8 +18,8 @@
   - Rebalanced lighting in `RoomBuilder.ts` and `main.ts` (`toneMappingExposure = 0.94`, `environmentIntensity = 0.42`, directional sunlight `3.8` with `shadow.radius = 2.5`) for natural daylight contrast.
   - Added world-space box UV scaling (`scaleBoxUVs`) for consistent plaster wall scale, concrete-textured exterior deck/parapet, and exterior balcony railing.
 - **Glass Fidelity (Goal 03)**:
-  - Upgraded `GlassFracture.ts` to radial-ray-aligned Voronoi seeds (`13` primary rays, `6` concentric rings) with impact-speed-scaled `breakRadius`.
-  - Upgraded `GlassWindow.ts` with clearcoat optical glass (`shardFaceMat`), specular green-tinted fractured `edgeMat`, `14` dynamic micro-splinters on impact, and `hitAttachedShard` for secondary damage on attached frame remnants.
+  - Upgraded `GlassFracture.ts` with jaggedized polygon edges (`jaggedizePolygon`), 1-segment edge bevels, normalized pane UVs, tighter localized punch-through `holeRadius` (`0.28..0.54m`), and a `1024x640` procedural spiderweb crack `bumpMap` + `roughnessMap` (`createSpiderwebCrackTextures`).
+  - Upgraded `GlassWindow.ts` with `attachedShardMat` (applying the spiderweb crack maps to frame-retained remnants), specular green-tinted fractured `edgeMat`, `28` dynamic micro-splinters on impact, and `hitAttachedShard` for secondary damage.
 
 ## Known Remaining Items
 - Footstep audio (`walking-on-a-wooden-floor-*.mp3`) is available in the source pack and can be wired to `FirstPersonController` walk cycles in a future pass.
