@@ -11,6 +11,14 @@ export class AudioEngine {
   public isMuted = false;
   private activeShardVoices = 0;
   private readonly maxShardVoices = 16;
+  private lastThud = -Infinity;
+  private lastBreak = -Infinity;
+
+  public resetImpacts(): void {
+    this.shardCooldowns.clear();
+    this.lastThud = this.lastBreak = -Infinity;
+  }
+
   private readonly shardCooldowns = new Map<number, number>();
 
   private footstepBuffers: AudioBuffer[] = [];
@@ -202,6 +210,8 @@ export class AudioEngine {
   public playShatter(pos: THREE.Vector3, impactSpeed: number, isSecondary = false): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+    if (isSecondary && now - this.lastBreak < 0.075) return;
+    this.lastBreak = now;
     const panner = this.createPanner(pos);
     const intensity = THREE.MathUtils.clamp(impactSpeed / 10, 0.55, 1.35);
 
@@ -276,7 +286,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const panner = this.createPanner(pos);
     const sizeFactor = THREE.MathUtils.clamp(0.035 / Math.max(area, 0.004), 0.75, 1.7);
-    const gainVal = THREE.MathUtils.clamp((speed / 8) * 0.24, 0.025, 0.34);
+    const gainVal = THREE.MathUtils.clamp(speed * 0.03 / Math.sqrt(sizeFactor), 0.012, 0.34);
 
     const buf = this.debrisBuffers[Math.floor(Math.random() * this.debrisBuffers.length)];
     const src = this.ctx.createBufferSource();
@@ -300,18 +310,19 @@ export class AudioEngine {
   public playExtinguisherImpact(
     pos: THREE.Vector3,
     speed: number,
-    onWood = true,
-    nearBrokenGlass = false
+    onWood = true
   ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+    if (now - this.lastThud < 0.055) return;
+    this.lastThud = now;
     const panner = this.createPanner(pos);
-    const vol = THREE.MathUtils.clamp(speed / 9, 0.16, 0.92);
+    const vol = THREE.MathUtils.clamp(speed / 9, 0.05, 0.92);
 
     const buf =
       speed > 5.5
         ? this.extHeavyBuffer ?? this.extMedBuffer
-        : onWood && speed < 3.0
+        : speed < 3.0
           ? this.extLightBuffer ?? this.extMedBuffer
           : this.extMedBuffer ?? this.extHeavyBuffer;
 
@@ -323,17 +334,6 @@ export class AudioEngine {
       g.gain.value = vol;
       src.connect(g).connect(panner);
       src.start(now);
-    }
-
-    if (nearBrokenGlass && this.debrisBuffers.length > 0 && speed > 1.4) {
-      const deb = this.debrisBuffers[Math.floor(Math.random() * this.debrisBuffers.length)];
-      const src = this.ctx.createBufferSource();
-      src.buffer = deb;
-      src.playbackRate.value = 0.95 + Math.random() * 0.2;
-      const g = this.ctx.createGain();
-      g.gain.value = vol * 0.45;
-      src.connect(g).connect(panner);
-      src.start(now, 0, Math.min(0.32, deb.duration));
     }
   }
 

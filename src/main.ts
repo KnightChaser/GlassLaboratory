@@ -49,7 +49,7 @@ async function bootstrap(): Promise<void> {
       }
     },
     onExtinguisherShardImpact: (shardHandle, impact) => {
-      if (glassWindow.hitAttachedShard(shardHandle, impact.point, impact.speed)) {
+      if (impact.speed >= 1.6 && glassWindow.hitAttachedShard(shardHandle, impact.point, impact.speed)) {
         audio.playShatter(impact.point, impact.speed * 0.75, true);
       } else {
         const area = glassWindow.getShardArea(shardHandle);
@@ -57,9 +57,8 @@ async function bootstrap(): Promise<void> {
       }
     },
     onExtinguisherImpact: (impact) => {
-      const onWood = impact.point.z > -3.2;
-      const nearBrokenGlass = glassWindow.isShattered;
-      audio.playExtinguisherImpact(impact.point, impact.speed, onWood, nearBrokenGlass);
+      const onWood = Math.abs(impact.point.y) < 0.04 && impact.point.z > -3.2;
+      audio.playExtinguisherImpact(impact.point, impact.speed, onWood);
     },
     onShardImpact: (shardHandle, impact) => {
       const area = glassWindow.getShardArea(shardHandle);
@@ -68,6 +67,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const resetAll = () => {
+    audio.resetImpacts();
     glassWindow.reset();
     extinguisher.reset();
     controller.reset();

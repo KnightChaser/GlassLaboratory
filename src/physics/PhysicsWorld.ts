@@ -20,7 +20,11 @@ export class PhysicsWorld {
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly colliderTags = new Map<number, BodyTag>();
   private readonly colliderToBody = new Map<number, RAPIER.RigidBody>();
-  private extinguisher?: RAPIER.RigidBody;
+  private readonly motion = new Map<number, {
+    center: RAPIER.Vector;
+    linear: RAPIER.Vector;
+    angular: RAPIER.Vector;
+  }>();
   private accumulated = 0;
   public static readonly dt = 1 / 120;
   private callbacks: PhysicsCallbacks = {};
@@ -71,7 +75,6 @@ export class PhysicsWorld {
     const body = this.world.createRigidBody(bodyDesc);
 
     // Main cylinder collider (radius 0.076m, half-height 0.25m)
-    this.extinguisher = body;
     // Six kg total, weighted toward the base. Explicit masses avoid double-counting overlapping volumes.
     const cylDesc = RAPIER.ColliderDesc.cylinder(0.25, 0.076)
       .setMass(5.25)
@@ -151,69 +154,54 @@ export class PhysicsWorld {
     }
   }
 
+  private velocityAt(body: RAPIER.RigidBody, point: THREE.Vector3): THREE.Vector3 {
+    const state = this.motion.get(body.handle);
+    if (!state) return new THREE.Vector3();
+    return new THREE.Vector3().copy(state.angular)
+      .cross(point.clone().sub(state.center)).add(state.linear);
+  }
+
   private step(): void {
-    const incoming = this.extinguisher?.linvel();
+    this.motion.clear();
+    this.world.forEachActiveRigidBody(body => {
+      this.motion.set(body.handle, {
+        center: body.worldCom(), linear: body.linvel(), angular: body.angvel(),
+      });
+    });
     this.world.step(this.eventQueue);
 
-    this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
+    // Keep the strongest closing contact per body pair, even for a compound base.
+    // Dispatch after draining so fracture cannot invalidate the manifold being read.
+    const events = new Map<number, Map<number, { impact: CollisionImpact; fire: () => void }>>();
+    this.eventQueue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
-
-      const tag1 = this.colliderTags.get(handle1);
-      const tag2 = this.colliderTags.get(handle2);
-      const body1 = this.colliderToBody.get(handle1);
-      const body2 = this.colliderToBody.get(handle2);
-      if (!tag1 || !tag2 || !body1 || !body2) return;
-
-      const v1 = body1.linvel();
-      const v2 = body2.linvel();
-      const relSpeed = Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z);
-
-      // Extinguisher hitting intact glass pane
-      const other = tag1 === 'extinguisher' ? tag2 : tag2 === 'extinguisher' ? tag1 : undefined;
-      if (other === 'glass_pane' || other === 'glass_shard') {
-        const glass = tag1 === 'extinguisher' ? body2 : body1;
-        const fixed = glass.isFixed();
-        const speed = fixed && incoming ? Math.abs(incoming.z) : relSpeed;
-        if (other === 'glass_shard' && speed < 1.6) return;
-        const p = this.extinguisher!.translation();
-        const point = new THREE.Vector3(p.x, p.y, glass.translation().z);
-        this.world.contactPair(this.world.getCollider(handle1), this.world.getCollider(handle2), manifold => {
-          if (manifold.numSolverContacts()) {
-            const contact = manifold.solverContactPoint(0);
-            point.set(contact.x, contact.y, contact.z);
-          }
-        });
-        if (other === 'glass_pane') this.callbacks.onExtinguisherGlassImpact?.({ point, speed });
-        else this.callbacks.onExtinguisherShardImpact?.(glass.handle, { point, speed });
-        return;
-      }
-
-      if (
-        (tag1 === 'extinguisher' && tag2 === 'world') ||
-        (tag2 === 'extinguisher' && tag1 === 'world')
-      ) {
-        if (relSpeed > 0.85) {
-          const extBody = tag1 === 'extinguisher' ? body1 : body2;
-          const ep = extBody.translation();
-          this.callbacks.onExtinguisherImpact?.({
-            point: new THREE.Vector3(ep.x, ep.y, ep.z),
-            speed: relSpeed,
-          });
+      const a = this.colliderToBody.get(h1), b = this.colliderToBody.get(h2);
+      if (!a || !b) return;
+      const t1 = this.colliderTags.get(h1), t2 = this.colliderTags.get(h2);
+      const other = t1 === 'extinguisher' ? t2 : t2 === 'extinguisher' ? t1 : undefined;
+      const shard = t1 === 'glass_shard' ? a : t2 === 'glass_shard' ? b : undefined;
+      if (!other && !shard) return;
+      const low = Math.min(a.handle, b.handle), high = Math.max(a.handle, b.handle);
+      const pairs = events.get(low) ?? new Map();
+      this.world.contactPair(this.world.getCollider(h1), this.world.getCollider(h2), (m, flipped) => {
+        const normal = new THREE.Vector3().copy(m.normal());
+        if (flipped) normal.negate();
+        for (let i = 0; i < m.numSolverContacts(); i++) {
+          const point = new THREE.Vector3().copy(m.solverContactPoint(i));
+          const speed = this.velocityAt(a, point).sub(this.velocityAt(b, point)).dot(normal);
+          if (speed < (other ? 0.42 : 0.72) || speed <= (pairs.get(high)?.impact.speed ?? 0)) continue;
+          const impact = { point, speed };
+          const fire = () => {
+            if (other === 'glass_pane') this.callbacks.onExtinguisherGlassImpact?.(impact);
+            else if (other === 'world') this.callbacks.onExtinguisherImpact?.(impact);
+            else if (shard && other) this.callbacks.onExtinguisherShardImpact?.(shard.handle, impact);
+            else if (shard) this.callbacks.onShardImpact?.(shard.handle, impact);
+          };
+          pairs.set(high, { impact, fire });
+          events.set(low, pairs);
         }
-        return;
-      }
-
-      // Glass shard hitting world or another shard
-      if (tag1 === 'glass_shard' || tag2 === 'glass_shard') {
-        if (relSpeed > 0.7) {
-          const shardBody = tag1 === 'glass_shard' ? body1 : body2;
-          const sp = shardBody.translation();
-          this.callbacks.onShardImpact?.(shardBody.handle, {
-            point: new THREE.Vector3(sp.x, sp.y, sp.z),
-            speed: relSpeed,
-          });
-        }
-      }
+      });
     });
+    for (const pairs of events.values()) for (const event of pairs.values()) event.fire();
   }
 }
