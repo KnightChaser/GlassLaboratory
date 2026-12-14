@@ -54,3 +54,22 @@ test('real debris contact transfers motion and reports a local impact', async ()
   assert.ok(Math.abs(hits[0].speed - 2) < 0.1);
   assert.ok(glass.linvel().y < -2.5);
 });
+
+test('wood contacts report impulse and sliding only while supported', async () => {
+  const world = await PhysicsWorld.create();
+  world.addStaticBox(new Vector3(0, -0.1, 0), new Vector3(10, 0.1, 10), 'world', 0.7, 0.06, 'wood');
+  const tank = world.createExtinguisherBody(new Vector3(0, 1, 0));
+  let hit;
+  world.setCallbacks({ onExtinguisherImpact: event => { hit = event; } });
+  assert.equal(world.surfaceMotion(tank), undefined);
+  const step = () => world.advance(1 / 120, () => {});
+  for (let i = 0; i < 720; i++) step();
+  assert.equal(hit.surface, 'wood');
+  assert.ok(hit.impulse > 10 && hit.impulse < 40);
+  assert.equal(world.surfaceMotion(tank), undefined);
+  tank.setLinvel(new Vector3(2, 0, 0), true);
+  step();
+  const motion = world.surfaceMotion(tank);
+  assert.equal(motion.surface, 'wood');
+  assert.ok(motion.slip > 1 && motion.roll < 0.1);
+});
