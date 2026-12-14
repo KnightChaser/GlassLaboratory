@@ -21,7 +21,7 @@ npm run preview
 ## Controls
 
 - **W A S D**: Walk (`Shift` to sprint)
-- **Mouse**: Look around (Pointer Lock, with drag-to-look fallback if Pointer Lock is unavailable)
+- **Mouse**: Move to look around without holding a button. If Pointer Lock is unavailable, hold Alt to reposition the cursor without turning. Press Esc to pause camera control.
 - **Click / E**: Pick up the fire extinguisher
 - **Hold Left-Click**: Charge throw & release to throw
 - **Right-Click / G**: Drop gently
