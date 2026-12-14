@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createConcreteTextures, createOakFloorTextures } from './Textures';
@@ -28,19 +29,31 @@ export async function loadEnvironment(
   pmrem.compileEquirectangularShader();
 
   try {
-    const loader = new RGBELoader();
-    const hdr = await loader.loadAsync('/assets/sky_1k.hdr');
-    hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const envRT = pmrem.fromEquirectangular(hdr);
+    const exrLoader = new EXRLoader();
+    const exr = await exrLoader.loadAsync('/assets/env/urban_courtyard_4k.exr');
+    exr.mapping = THREE.EquirectangularReflectionMapping;
+    const envRT = pmrem.fromEquirectangular(exr);
     scene.environment = envRT.texture;
-    scene.background = hdr;
-    scene.backgroundBlurriness = 0.04;
-    scene.environmentIntensity = 0.85;
+    scene.background = exr;
+    scene.backgroundBlurriness = 0.03;
+    scene.environmentIntensity = 0.9;
     pmrem.dispose();
   } catch (err) {
-    console.warn('HDRI load failed, using fallback sky color:', err);
-    scene.background = new THREE.Color('#bfd4e6');
-    pmrem.dispose();
+    console.warn('EXR load failed, trying fallback HDRI:', err);
+    try {
+      const loader = new RGBELoader();
+      const hdr = await loader.loadAsync('/assets/sky_1k.hdr');
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const envRT = pmrem.fromEquirectangular(hdr);
+      scene.environment = envRT.texture;
+      scene.background = hdr;
+      scene.backgroundBlurriness = 0.04;
+      scene.environmentIntensity = 0.85;
+      pmrem.dispose();
+    } catch {
+      scene.background = new THREE.Color('#bfd4e6');
+      pmrem.dispose();
+    }
   }
 }
 
@@ -48,21 +61,39 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   const concrete = createConcreteTextures(3, 2);
   const oak = createOakFloorTextures(4, 4);
 
+  const texLoader = new THREE.TextureLoader();
+  const loadTex = (url: string, rx: number, ry: number, isColor: boolean) => {
+    const t = texLoader.load(url);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+
+  const plasterDiff = loadTex('/assets/textures/plaster_diff.jpg', 2.5, 1.5, true);
+  const woodDiff = loadTex('/assets/textures/wood_diff.jpg', 3.5, 3.5, true);
+  const concreteDiff = loadTex('/assets/textures/concrete_diff.jpg', 3, 2, true);
+  const concreteRough = loadTex('/assets/textures/concrete_rough.jpg', 3, 2, false);
+  const metalColor = loadTex('/assets/textures/metal_color.png', 1, 1, true);
+  const metalRough = loadTex('/assets/textures/metal_rough.png', 1, 1, false);
+
   const wallMat = new THREE.MeshStandardMaterial({
-    map: concrete.map,
+    map: plasterDiff,
     roughnessMap: concrete.roughnessMap,
     bumpMap: concrete.bumpMap,
-    bumpScale: 0.008,
-    roughness: 0.82,
+    bumpScale: 0.006,
+    roughness: 0.85,
     metalness: 0.02,
   });
 
   const floorMat = new THREE.MeshStandardMaterial({
-    map: oak.map,
+    map: woodDiff,
     roughnessMap: oak.roughnessMap,
     bumpMap: oak.bumpMap,
-    bumpScale: 0.012,
-    roughness: 0.45,
+    bumpScale: 0.01,
+    roughness: 0.52,
     metalness: 0.04,
   });
 
@@ -73,14 +104,17 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   });
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: '#1e2229',
-    roughness: 0.34,
+    map: metalColor,
+    roughnessMap: metalRough,
+    color: '#2b3038',
+    roughness: 0.42,
     metalness: 0.78,
   });
 
   const sillMat = new THREE.MeshStandardMaterial({
-    color: '#b8b6b0',
-    roughness: 0.55,
+    map: concreteDiff,
+    roughnessMap: concreteRough,
+    roughness: 0.65,
     metalness: 0.05,
   });
 
@@ -178,7 +212,7 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   addBox(2.4, 0.04, 0.14, 0, ROOM_BOUNDS.height - 0.02, 1.3, ledMat, false, false, false);
 
   // Minimalist steel/oak pedestal for the fire extinguisher
-  addBox(0.46, 0.04, 0.46, 1.35, 0.02, -0.7, darkMetalMat, true, true, true);
+  addBox(0.46, 0.04, 0.46, 1.05, 0.02, -0.85, darkMetalMat, true, true, true);
 
   // Exterior terrace & architectural backdrop beyond the window
   const exteriorDeckMat = new THREE.MeshStandardMaterial({

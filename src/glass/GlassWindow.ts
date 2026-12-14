@@ -28,14 +28,20 @@ export class GlassWindow {
     this.scene = scene;
     this.physics = physics;
 
+    const smudgeTex = new THREE.TextureLoader().load('/assets/textures/glass_smudges.jpg');
+    smudgeTex.wrapS = THREE.RepeatWrapping;
+    smudgeTex.wrapT = THREE.RepeatWrapping;
+    smudgeTex.repeat.set(1.5, 1.0);
+
     this.glassMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
-      transmission: 0.96,
+      transmission: 0.95,
       ior: 1.52,
       thickness: 0.018,
-      roughness: 0.025,
+      roughness: 0.09,
+      roughnessMap: smudgeTex,
       metalness: 0.0,
-      envMapIntensity: 1.65,
+      envMapIntensity: 1.9,
       attenuationColor: new THREE.Color('#ccebe0'),
       attenuationDistance: 0.55,
       transparent: true,

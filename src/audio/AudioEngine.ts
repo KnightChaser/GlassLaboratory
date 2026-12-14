@@ -12,6 +12,13 @@ export class AudioEngine {
   private readonly maxShardVoices = 18;
   private readonly shardCooldowns = new Map<number, number>();
 
+  private shatterBuffers: AudioBuffer[] = [];
+  private debrisBuffers: AudioBuffer[] = [];
+  private extHeavyBuffer: AudioBuffer | null = null;
+  private extLightBuffer: AudioBuffer | null = null;
+  private whooshBuffer: AudioBuffer | null = null;
+  private roomToneStarted = false;
+
   public init(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
@@ -20,7 +27,9 @@ export class AudioEngine {
       return;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AudioCtx();
 
     this.masterGain = this.ctx.createGain();
@@ -37,6 +46,58 @@ export class AudioEngine {
     this.convolver.buffer = this.createRoomImpulseResponse(1.15, 2.8);
     this.convolver.connect(this.wetGain);
     this.wetGain.connect(this.masterGain);
+
+    void this.preloadAssets();
+  }
+
+  private async loadBuffer(url: string): Promise<AudioBuffer | null> {
+    if (!this.ctx) return null;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      return await this.ctx.decodeAudioData(arr);
+    } catch {
+      return null;
+    }
+  }
+
+  private async preloadAssets(): Promise<void> {
+    if (!this.ctx) return;
+
+    const ir = await this.loadBuffer('/assets/audio/room_ir.wav');
+    if (ir && this.convolver) {
+      this.convolver.buffer = ir;
+    }
+
+    const [s1, s2, s3, d1, d2, eh, el, wh, rt] = await Promise.all([
+      this.loadBuffer('/assets/audio/shatter_1.wav'),
+      this.loadBuffer('/assets/audio/shatter_2.mp3'),
+      this.loadBuffer('/assets/audio/shatter_3.mp3'),
+      this.loadBuffer('/assets/audio/debris_1.mp3'),
+      this.loadBuffer('/assets/audio/debris_2.mp3'),
+      this.loadBuffer('/assets/audio/ext_impact_heavy.mp3'),
+      this.loadBuffer('/assets/audio/ext_impact_light.wav'),
+      this.loadBuffer('/assets/audio/whoosh.mp3'),
+      this.loadBuffer('/assets/audio/room_tone.mp3'),
+    ]);
+
+    this.shatterBuffers = [s1, s2, s3].filter((b): b is AudioBuffer => b !== null);
+    this.debrisBuffers = [d1, d2].filter((b): b is AudioBuffer => b !== null);
+    this.extHeavyBuffer = eh;
+    this.extLightBuffer = el;
+    this.whooshBuffer = wh;
+
+    if (rt && !this.roomToneStarted && this.ctx && this.dryGain) {
+      this.roomToneStarted = true;
+      const src = this.ctx.createBufferSource();
+      src.buffer = rt;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.035;
+      src.connect(g).connect(this.dryGain);
+      src.start();
+    }
   }
 
   public toggleMute(): boolean {
@@ -77,7 +138,6 @@ export class AudioEngine {
       for (let i = 0; i < length; i++) {
         const t = i / length;
         const env = Math.pow(1 - t, decay);
-        // Subtle early reflections in first 60ms
         const early = i < ctx.sampleRate * 0.06 && i % 430 < 6 ? 1.4 : 1.0;
         data[i] = (Math.random() * 2 - 1) * env * early;
       }
@@ -104,9 +164,21 @@ export class AudioEngine {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const panner = this.createPanner(pos);
-    const intensity = THREE.MathUtils.clamp(impactSpeed / 10, 0.5, 1.4);
+    const intensity = THREE.MathUtils.clamp(impactSpeed / 10, 0.55, 1.35);
 
-    // 1. Sharp high-frequency crack transient
+    if (this.shatterBuffers.length > 0) {
+      const buf = this.shatterBuffers[Math.floor(Math.random() * this.shatterBuffers.length)];
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.95 * intensity;
+      src.connect(g).connect(panner);
+      src.start(now);
+      return;
+    }
+
+    // Procedural fallback
     const crackLen = Math.floor(this.ctx.sampleRate * 0.14);
     const crackBuf = this.ctx.createBuffer(1, crackLen, this.ctx.sampleRate);
     const crackData = crackBuf.getChannelData(0);
@@ -123,36 +195,6 @@ export class AudioEngine {
     crackGain.gain.value = 1.1 * intensity;
     crackSrc.connect(crackFilter).connect(crackGain).connect(panner);
     crackSrc.start(now);
-
-    // 2. Low-mid structural thud
-    const thudOsc = this.ctx.createOscillator();
-    thudOsc.type = 'triangle';
-    thudOsc.frequency.setValueAtTime(145, now);
-    thudOsc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
-    const thudGain = this.ctx.createGain();
-    thudGain.gain.setValueAtTime(0.65 * intensity, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    thudOsc.connect(thudGain).connect(panner);
-    thudOsc.start(now);
-    thudOsc.stop(now + 0.19);
-
-    // 3. Crystalline cascade (staggered modal pings)
-    const freqs = [2400, 3150, 4200, 5600, 6800, 8100, 9400];
-    for (let i = 0; i < 12; i++) {
-      const delay = Math.random() * 0.16;
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sine';
-      const baseF = freqs[i % freqs.length] * (0.85 + Math.random() * 0.35);
-      osc.frequency.setValueAtTime(baseF, now + delay);
-
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.09 * intensity, now + delay);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + delay + 0.18 + Math.random() * 0.15);
-
-      osc.connect(g).connect(panner);
-      osc.start(now + delay);
-      osc.stop(now + delay + 0.35);
-    }
   }
 
   public playShardClink(shardHandle: number, pos: THREE.Vector3, speed: number, area: number): void {
@@ -161,24 +203,39 @@ export class AudioEngine {
 
     const nowMs = performance.now();
     const last = this.shardCooldowns.get(shardHandle) ?? 0;
-    if (nowMs - last < 55) return;
+    if (nowMs - last < 65) return;
     this.shardCooldowns.set(shardHandle, nowMs);
 
     this.activeShardVoices++;
     const now = this.ctx.currentTime;
     const panner = this.createPanner(pos);
+    const sizeFactor = THREE.MathUtils.clamp(0.035 / Math.max(area, 0.004), 0.7, 1.8);
+    const gainVal = THREE.MathUtils.clamp((speed / 8) * 0.22, 0.025, 0.32);
 
-    // Smaller shards ring higher
-    const sizeFactor = THREE.MathUtils.clamp(0.035 / Math.max(area, 0.004), 0.6, 2.2);
+    if (this.debrisBuffers.length > 0) {
+      const buf = this.debrisBuffers[Math.floor(Math.random() * this.debrisBuffers.length)];
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = THREE.MathUtils.clamp(0.85 * sizeFactor + Math.random() * 0.25, 0.65, 1.9);
+      const g = this.ctx.createGain();
+      g.gain.value = gainVal;
+      src.connect(g).connect(panner);
+      const duration = Math.min(0.28, buf.duration);
+      src.start(now, Math.random() * Math.max(0, buf.duration - duration), duration);
+      src.onended = () => {
+        this.activeShardVoices = Math.max(0, this.activeShardVoices - 1);
+      };
+      return;
+    }
+
+    // Procedural fallback
     const freq = (2600 + Math.random() * 2400) * sizeFactor;
-    const gainVal = THREE.MathUtils.clamp((speed / 8) * 0.16, 0.02, 0.22);
-
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(Math.min(freq, 11500), now);
 
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(gainVal, now);
+    g.gain.setValueAtTime(gainVal * 0.6, now);
     g.gain.exponentialRampToValueAtTime(0.0004, now + 0.11);
 
     osc.connect(g).connect(panner);
@@ -193,21 +250,30 @@ export class AudioEngine {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const panner = this.createPanner(pos);
-    const vol = THREE.MathUtils.clamp(speed / 9, 0.12, 0.85);
+    const vol = THREE.MathUtils.clamp(speed / 9, 0.15, 0.9);
 
-    // Hollow steel cylinder ring
-    const freqs = [215, 490, 820];
-    freqs.forEach((f, idx) => {
-      const osc = this.ctx!.createOscillator();
-      osc.type = idx === 0 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(f * (0.96 + Math.random() * 0.08), now);
-      const g = this.ctx!.createGain();
-      g.gain.setValueAtTime((0.28 / (idx + 1)) * vol, now);
-      g.gain.exponentialRampToValueAtTime(0.0008, now + (0.28 - idx * 0.06));
-      osc.connect(g).connect(panner);
-      osc.start(now);
-      osc.stop(now + 0.3);
-    });
+    const buf = speed > 4.0 ? this.extHeavyBuffer : this.extLightBuffer;
+    if (buf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const g = this.ctx.createGain();
+      g.gain.value = vol;
+      src.connect(g).connect(panner);
+      src.start(now);
+      return;
+    }
+
+    // Procedural fallback
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(215, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.28 * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.25);
+    osc.connect(g).connect(panner);
+    osc.start(now);
+    osc.stop(now + 0.26);
   }
 
   public playPickup(): void {
@@ -228,6 +294,18 @@ export class AudioEngine {
   public playThrow(charge: number): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+
+    if (this.whooshBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.whooshBuffer;
+      src.playbackRate.value = 0.9 + charge * 0.3;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.35 + charge * 0.35;
+      src.connect(g).connect(this.dryGain!);
+      src.start(now);
+      return;
+    }
+
     const len = Math.floor(this.ctx.sampleRate * 0.14);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);

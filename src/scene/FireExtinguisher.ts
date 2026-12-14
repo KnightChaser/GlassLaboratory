@@ -6,7 +6,7 @@ import { createExtinguisherLabelTexture, createPressureGaugeTexture } from './Te
 export class FireExtinguisher {
   public readonly group: THREE.Group;
   public readonly body: RAPIER.RigidBody;
-  public readonly initialPosition = new THREE.Vector3(1.35, 0.30, -0.7);
+  public readonly initialPosition = new THREE.Vector3(1.05, 0.30, -0.85);
   public isHeld = false;
 
   constructor(scene: THREE.Scene, physics: PhysicsWorld) {

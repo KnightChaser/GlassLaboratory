@@ -18,8 +18,8 @@ export class FirstPersonController {
   private readonly extinguisher: FireExtinguisher;
   private readonly callbacks: ControllerCallbacks;
 
-  private yaw = 0;
-  private pitch = -0.06;
+  private yaw = -0.10;
+  private pitch = -0.08;
   private isLocked = false;
   private isFallbackActive = false;
   private isDraggingLook = false;
@@ -34,7 +34,7 @@ export class FirstPersonController {
 
   private walkTime = 0;
   private readonly eyeHeight = 1.65;
-  private readonly startPos = new THREE.Vector3(0, 1.65, 1.45);
+  private readonly startPos = new THREE.Vector3(-0.2, 1.65, 1.85);
 
   constructor(
     camera: THREE.PerspectiveCamera,
