@@ -1,6 +1,34 @@
 import * as THREE from 'three';
 
+import type { Surface, SurfaceMotion } from '../physics/PhysicsWorld';
+
+type SoundPath = 'clear' | 'pane' | 'wall';
+
+const finishes = {
+  wood: { rate: 0.91, tone: 150, color: 3, scrape: 760 },
+  masonry: { rate: 1.01, tone: 1800, color: 2, scrape: 1850 },
+  metal: { rate: 1.09, tone: 2850, color: 6, scrape: 3200 },
+  glass: { rate: 1.05, tone: 4200, color: 3, scrape: 3700 },
+};
+
 export class AudioEngine {
+  private readonly listenerPosition = new THREE.Vector3();
+  private readonly previous = new Map<AudioBuffer[], number>();
+  private readonly onset = new WeakMap<AudioBuffer, number>();
+  private readonly path: (listener: THREE.Vector3, source: THREE.Vector3) => SoundPath;
+
+  constructor(path: (listener: THREE.Vector3, source: THREE.Vector3) => SoundPath = () => 'clear') {
+    this.path = path;
+  }
+
+  private choose(pool: AudioBuffer[]): AudioBuffer {
+    const last = this.previous.get(pool);
+    let index = Math.floor(Math.random() * pool.length);
+    if (index === last && pool.length > 1) index = (index + 1) % pool.length;
+    this.previous.set(pool, index);
+    return pool[index];
+  }
+
   private ctx: AudioContext | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private masterGain: GainNode | null = null;
@@ -10,11 +38,70 @@ export class AudioEngine {
 
   public isMuted = false;
   private activeShardVoices = 0;
-  private readonly maxShardVoices = 16;
+  private readonly maxShardVoices = 10;
   private lastThud = -Infinity;
   private lastBreak = -Infinity;
 
+  private grain?: AudioBuffer;
+  private motion?: {
+    source: AudioBufferSourceNode;
+    filter: BiquadFilterNode;
+    gain: GainNode;
+    panner: PannerNode;
+    path: SoundPath;
+  };
+
+  private stopMotion(): void {
+    if (!this.motion) return;
+    const { gain, source } = this.motion;
+    const now = source.context.currentTime;
+    gain.gain.setTargetAtTime(0, now, 0.015);
+    source.stop(now + 0.09);
+    this.motion = undefined;
+  }
+
+  public updateMotion(contact?: SurfaceMotion): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !contact || this.isMuted || document.hidden) {
+      this.stopMotion();
+      return;
+    }
+    const { point, surface, slip, roll } = contact;
+    const path = this.path(this.listenerPosition, point);
+    if (this.motion?.path !== path) this.stopMotion();
+    if (!this.motion) {
+      if (!this.grain) {
+        this.grain = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = this.grain.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = this.grain;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const panner = this.createPanner(point);
+      source.connect(filter).connect(gain).connect(panner);
+      source.start();
+      this.motion = { source, filter, gain, panner, path };
+    }
+    const { source, filter, gain, panner } = this.motion;
+    const now = ctx.currentTime;
+    const speed = Math.min(1, (slip + roll) / 3);
+    const slide = slip / Math.max(0.01, slip + roll);
+    const tone = THREE.MathUtils.lerp(110 + 90 * speed, finishes[surface].scrape, slide);
+    filter.frequency.setTargetAtTime(tone, now, 0.025);
+    source.playbackRate.setTargetAtTime(0.65 + speed, now, 0.035);
+    gain.gain.setTargetAtTime(0.085 * Math.sqrt(speed), now, 0.025);
+    panner.positionX.value = point.x;
+    panner.positionY.value = point.y;
+    panner.positionZ.value = point.z;
+  }
+
   public resetImpacts(): void {
+    this.stopMotion();
     this.shardCooldowns.clear();
     this.lastThud = this.lastBreak = -Infinity;
   }
@@ -63,7 +150,7 @@ export class AudioEngine {
     this.dryGain.connect(this.compressor);
 
     this.wetGain = this.ctx.createGain();
-    this.wetGain.gain.value = 0.38;
+    this.wetGain.gain.value = 0.25;
     this.convolver = this.ctx.createConvolver();
     this.convolver.connect(this.wetGain);
     this.wetGain.connect(this.compressor);
@@ -124,6 +211,13 @@ export class AudioEngine {
     this.glassHitBuffer = gh1;
     this.shatterBuffers = [s1, s2, s3, s4, s5].filter((b): b is AudioBuffer => b !== null);
     this.debrisBuffers = [d1, d2].filter((b): b is AudioBuffer => b !== null);
+    // Skip leading silence while retaining a few milliseconds of attack.
+    for (const clip of [gh1, el, em, eh, ...this.shatterBuffers, ...this.debrisBuffers]) {
+      if (!clip) continue;
+      const samples = clip.getChannelData(0);
+      const first = samples.findIndex(v => Math.abs(v) > 0.018);
+      this.onset.set(clip, Math.max(0, first / clip.sampleRate - 0.004));
+    }
     this.extHandlingBuffer = ehd;
     this.extLightBuffer = el;
     this.extMedBuffer = em;
@@ -154,7 +248,7 @@ export class AudioEngine {
   public updateListener(camera: THREE.Camera): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const listener = this.ctx.listener;
-    const pos = camera.position;
+    const pos = this.listenerPosition.copy(camera.position);
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
 
@@ -181,17 +275,26 @@ export class AudioEngine {
     panner.positionX.value = pos.x;
     panner.positionY.value = pos.y;
     panner.positionZ.value = pos.z;
-    panner.connect(this.dryGain!);
-    if (this.convolver?.buffer) {
-      panner.connect(this.convolver);
+    const path = this.path(this.listenerPosition, pos);
+    let output: AudioNode = panner;
+    if (path !== 'clear') {
+      const filter = this.ctx!.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = path === 'pane' ? 2600 : 950;
+      filter.Q.value = 0.5;
+      const gain = this.ctx!.createGain();
+      gain.gain.value = path === 'pane' ? 0.55 : 0.26;
+      output = panner.connect(filter).connect(gain);
     }
+    output.connect(this.dryGain!);
+    if (this.convolver?.buffer) output.connect(this.convolver);
     return panner;
   }
 
   public playFootstep(isSprinting: boolean): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.footstepBuffers.length === 0) return;
     const now = this.ctx.currentTime;
-    const buf = this.footstepBuffers[Math.floor(Math.random() * this.footstepBuffers.length)];
+    const buf = this.choose(this.footstepBuffers);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = (isSprinting ? 1.08 : 0.94) + Math.random() * 0.14;
@@ -219,7 +322,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(Math.min(0.55, speed * 0.1), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + tail);
     source.connect(gain).connect(this.createPanner(pos));
-    source.start(now);
+    source.start(now, this.onset.get(this.glassHitBuffer));
     source.stop(now + tail);
   }
 
@@ -239,10 +342,10 @@ export class AudioEngine {
         const g = this.ctx.createGain();
         g.gain.value = 0.45 * intensity;
         hit.connect(g).connect(panner);
-        hit.start(now);
+        hit.start(now, this.onset.get(this.glassHitBuffer));
       }
       if (this.debrisBuffers.length > 0) {
-        const deb = this.debrisBuffers[Math.floor(Math.random() * this.debrisBuffers.length)];
+        const deb = this.choose(this.debrisBuffers);
         const src = this.ctx.createBufferSource();
         src.buffer = deb;
         src.playbackRate.value = 0.9 + Math.random() * 0.25;
@@ -262,19 +365,19 @@ export class AudioEngine {
       const hitGain = this.ctx.createGain();
       hitGain.gain.value = 0.72 * intensity;
       hitSrc.connect(hitGain).connect(panner);
-      hitSrc.start(now);
+      hitSrc.start(now, this.onset.get(this.glassHitBuffer));
     }
 
     // 2. Main glass shattering event
     if (this.shatterBuffers.length > 0) {
-      const buf = this.shatterBuffers[Math.floor(Math.random() * this.shatterBuffers.length)];
+      const buf = this.choose(this.shatterBuffers);
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = 0.94 + Math.random() * 0.12;
       const g = this.ctx.createGain();
       g.gain.value = 0.92 * intensity;
       src.connect(g).connect(panner);
-      src.start(now + 0.015);
+      src.start(now + 0.012, this.onset.get(buf));
     }
 
     // 3. Subtle structural impact thud
@@ -285,11 +388,11 @@ export class AudioEngine {
       const g = this.ctx.createGain();
       g.gain.value = 0.35 * intensity;
       thud.connect(g).connect(panner);
-      thud.start(now);
+      thud.start(now, this.onset.get(this.extLightBuffer));
     }
   }
 
-  public playShardClink(shardHandle: number, pos: THREE.Vector3, speed: number, area: number): void {
+  public playShardClink(shardHandle: number, pos: THREE.Vector3, speed: number, area: number, impulse: number, surface: Surface): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.debrisBuffers.length === 0) return;
     if (this.activeShardVoices >= this.maxShardVoices) return;
 
@@ -302,12 +405,14 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const panner = this.createPanner(pos);
     const sizeFactor = THREE.MathUtils.clamp(0.035 / Math.max(area, 0.004), 0.75, 1.7);
-    const gainVal = THREE.MathUtils.clamp(speed * 0.03 / Math.sqrt(sizeFactor), 0.012, 0.34);
+    const strength = 0.55 * Math.sqrt(impulse) + 0.45 * speed;
+    const masking = now - this.lastBreak < 0.12 ? 0.36 : 1;
+    const gainVal = masking * THREE.MathUtils.clamp(strength * 0.037 / Math.sqrt(sizeFactor), 0.009, 0.24);
 
-    const buf = this.debrisBuffers[Math.floor(Math.random() * this.debrisBuffers.length)];
+    const buf = this.choose(this.debrisBuffers);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = THREE.MathUtils.clamp(0.85 * sizeFactor + Math.random() * 0.22, 0.65, 1.85);
+    src.playbackRate.value = THREE.MathUtils.clamp(0.85 * sizeFactor * finishes[surface].rate + Math.random() * 0.22, 0.65, 1.85);
 
     const duration = Math.min(0.24, buf.duration);
     const g = this.ctx.createGain();
@@ -316,14 +421,14 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     src.connect(g).connect(panner);
-    const offset = Math.random() * Math.max(0, buf.duration - duration);
+    const offset = this.onset.get(buf) ?? 0;
     src.start(now, offset, duration);
     src.onended = () => {
       this.activeShardVoices = Math.max(0, this.activeShardVoices - 1);
     };
   }
 
-  public playDebrisBreak(pos: THREE.Vector3, speed: number, area: number): void {
+  public playDebrisBreak(pos: THREE.Vector3, speed: number, area: number, impulse: number): void {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
@@ -331,9 +436,9 @@ export class AudioEngine {
     if (now - this.lastBreak < 0.075) return;
     this.lastBreak = now;
     const when = now + 0.01;
-    this.playExtinguisherImpact(pos, speed, false, when);
+    this.playExtinguisherImpact(pos, speed, 'glass', impulse, when);
     const clips = this.shatterBuffers.length ? this.shatterBuffers : this.debrisBuffers;
-    const clip = clips[Math.floor(Math.random() * clips.length)] ?? this.glassHitBuffer;
+    const clip = this.choose(clips) ?? this.glassHitBuffer;
     if (!clip) return;
 
     const size = THREE.MathUtils.clamp(Math.sqrt(area / 0.025), 0.35, 1);
@@ -347,14 +452,15 @@ export class AudioEngine {
     envelope.gain.setValueAtTime(level, when + duration * 0.35);
     envelope.gain.exponentialRampToValueAtTime(0.001, when + duration);
     source.connect(envelope).connect(this.createPanner(pos));
-    source.start(when);
+    source.start(when, this.onset.get(clip));
     source.stop(when + duration);
   }
 
   public playExtinguisherImpact(
     pos: THREE.Vector3,
     speed: number,
-    onWood = true,
+    surface: Surface,
+    impulse: number,
     when?: number
   ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -362,23 +468,30 @@ export class AudioEngine {
     if (now - this.lastThud < 0.055) return;
     this.lastThud = now;
     const panner = this.createPanner(pos);
-    const vol = THREE.MathUtils.clamp(speed / 9, 0.05, 0.92);
+    const material = finishes[surface];
+    const strength = 0.52 * speed + 0.48 * Math.min(impulse / 6, speed * 1.35);
+    const vol = THREE.MathUtils.clamp(Math.pow(strength / 10, 0.8), 0.04, 0.84);
 
     const buf =
-      speed > 5.5
+      strength > 5.5
         ? this.extHeavyBuffer ?? this.extMedBuffer
-        : speed < 3.0
+        : strength < 3.0
           ? this.extLightBuffer ?? this.extMedBuffer
           : this.extMedBuffer ?? this.extHeavyBuffer;
 
     if (buf) {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = (onWood ? 0.96 : 1.06) + Math.random() * 0.1;
+      src.playbackRate.value = material.rate + THREE.MathUtils.randFloatSpread(0.1);
+      const color = this.ctx.createBiquadFilter();
+      color.type = 'peaking';
+      color.frequency.value = material.tone;
+      color.Q.value = surface === 'metal' ? 4 : 0.85;
+      color.gain.value = material.color;
       const g = this.ctx.createGain();
       g.gain.value = vol;
-      src.connect(g).connect(panner);
-      src.start(now);
+      src.connect(color).connect(g).connect(panner);
+      src.start(now, this.onset.get(buf));
     }
   }
 

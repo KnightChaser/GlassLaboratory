@@ -35,7 +35,7 @@ async function bootstrap(): Promise<void> {
   buildRoom(scene, physics);
   const extinguisher = new FireExtinguisher(scene, physics);
   const glassWindow = new GlassWindow(scene, physics);
-  const audio = new AudioEngine();
+  const audio = new AudioEngine((listener, source) => glassWindow.soundPath(listener, source));
 
   // Pre-compile all shaders to avoid any hitch on first glass shatter
   renderer.compile(scene, camera);
@@ -51,20 +51,19 @@ async function bootstrap(): Promise<void> {
       const { point, speed } = impact;
       const area = glassWindow.getShardArea(shardHandle);
       if (glassWindow.breakLooseShard(shardHandle, point, speed)) {
-        audio.playDebrisBreak(point, speed, area);
+        audio.playDebrisBreak(point, speed, area, impact.impulse);
       } else if (speed >= 1.6 && glassWindow.hitAttachedShard(shardHandle, point, speed)) {
         audio.playShatter(impact.point, impact.speed * 0.75, true);
       } else {
-        audio.playShardClink(shardHandle, point, speed, area);
+        audio.playShardClink(shardHandle, point, speed, area, impact.impulse, 'metal');
       }
     },
     onExtinguisherImpact: (impact) => {
-      const onWood = Math.abs(impact.point.y) < 0.04 && impact.point.z > -3.2;
-      audio.playExtinguisherImpact(impact.point, impact.speed, onWood);
+      audio.playExtinguisherImpact(impact.point, impact.speed, impact.surface, impact.impulse);
     },
     onShardImpact: (shardHandle, impact) => {
       const area = glassWindow.getShardArea(shardHandle);
-      audio.playShardClink(shardHandle, impact.point, impact.speed, area);
+      audio.playShardClink(shardHandle, impact.point, impact.speed, area, impact.impulse, impact.surface);
     },
   });
 
@@ -118,6 +117,8 @@ async function bootstrap(): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  document.addEventListener('visibilitychange', () => audio.updateMotion());
+
   // Main loop
   let lastTime = performance.now();
   function animate(now: number): void {
@@ -130,6 +131,7 @@ async function bootstrap(): Promise<void> {
     extinguisher.syncFromPhysics();
     glassWindow.syncFromPhysics();
     audio.updateListener(camera);
+    audio.updateMotion(extinguisher.isHeld ? undefined : physics.surfaceMotion(extinguisher.body));
     hud.update(
       controller.isAimingAtExtinguisher,
       extinguisher.isHeld,
