@@ -17,7 +17,7 @@ export const WINDOW_SPEC = {
   height: 2.12,
   centerX: 0,
   centerY: 1.82,
-  z: -3.2,
+  z: -3.24,
   thickness: 0.012,
 };
 
@@ -167,34 +167,44 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   addBox(0.24, ROOM_BOUNDS.height, ROOM_BOUNDS.depth, ROOM_BOUNDS.halfW + 0.12, ROOM_BOUNDS.height * 0.5, 0, wallMat);
   addBox(ROOM_BOUNDS.width, ROOM_BOUNDS.height, 0.24, 0, ROOM_BOUNDS.height * 0.5, ROOM_BOUNDS.halfD + 0.12, wallMat);
 
-  // Front wall around the window opening
+  // Front wall around the window rough opening (outer perimeter of frame + sill)
+  const frameT = 0.055;
+  const frameD = 0.16;
+  const sillH = 0.05;
+
   const winLeft = WINDOW_SPEC.centerX - WINDOW_SPEC.width * 0.5;
   const winRight = WINDOW_SPEC.centerX + WINDOW_SPEC.width * 0.5;
   const winBottom = WINDOW_SPEC.centerY - WINDOW_SPEC.height * 0.5;
   const winTop = WINDOW_SPEC.centerY + WINDOW_SPEC.height * 0.5;
-  const wallZ = WINDOW_SPEC.z - 0.12;
 
-  // Below window
-  addBox(ROOM_BOUNDS.width, winBottom, 0.24, 0, winBottom * 0.5, wallZ, wallMat);
-  // Above window
-  const topH = ROOM_BOUNDS.height - winTop;
-  addBox(ROOM_BOUNDS.width, topH, 0.24, 0, winTop + topH * 0.5, wallZ, wallMat);
-  // Left of window
-  const sideW = ROOM_BOUNDS.halfW + winLeft;
-  addBox(sideW, WINDOW_SPEC.height, 0.24, -ROOM_BOUNDS.halfW + sideW * 0.5, WINDOW_SPEC.centerY, wallZ, wallMat);
-  // Right of window
-  addBox(sideW, WINDOW_SPEC.height, 0.24, ROOM_BOUNDS.halfW - sideW * 0.5, WINDOW_SPEC.centerY, wallZ, wallMat);
+  const openLeft = winLeft - frameT;
+  const openRight = winRight + frameT;
+  const openBottom = winBottom - frameT - sillH;
+  const openTop = winTop + frameT;
+  const openH = openTop - openBottom;
+  const openCenterY = (openTop + openBottom) * 0.5;
+  const wallZ = -3.32;
 
-  // Anodized dark aluminum window frame
-  const frameT = 0.055;
-  const frameD = 0.16;
-  addBox(WINDOW_SPEC.width + frameT * 2, frameT, frameD, 0, winTop + frameT * 0.5, WINDOW_SPEC.z - 0.04, darkMetalMat);
-  addBox(WINDOW_SPEC.width + frameT * 2, frameT, frameD, 0, winBottom - frameT * 0.5, WINDOW_SPEC.z - 0.04, darkMetalMat);
-  addBox(frameT, WINDOW_SPEC.height, frameD, winLeft - frameT * 0.5, WINDOW_SPEC.centerY, WINDOW_SPEC.z - 0.04, darkMetalMat);
-  addBox(frameT, WINDOW_SPEC.height, frameD, winRight + frameT * 0.5, WINDOW_SPEC.centerY, WINDOW_SPEC.z - 0.04, darkMetalMat);
+  // Below rough opening
+  addBox(ROOM_BOUNDS.width, openBottom, 0.24, 0, openBottom * 0.5, wallZ, wallMat);
+  // Above rough opening
+  const topH = ROOM_BOUNDS.height - openTop;
+  addBox(ROOM_BOUNDS.width, topH, 0.24, 0, openTop + topH * 0.5, wallZ, wallMat);
+  // Left of rough opening
+  const leftW = ROOM_BOUNDS.halfW + openLeft;
+  addBox(leftW, openH, 0.24, -ROOM_BOUNDS.halfW + leftW * 0.5, openCenterY, wallZ, wallMat);
+  // Right of rough opening
+  const rightW = ROOM_BOUNDS.halfW - openRight;
+  addBox(rightW, openH, 0.24, ROOM_BOUNDS.halfW - rightW * 0.5, openCenterY, wallZ, wallMat);
 
-  // Stone/concrete window sill
-  addBox(WINDOW_SPEC.width + 0.24, 0.05, 0.34, 0, winBottom - 0.025, WINDOW_SPEC.z - 0.03, sillMat);
+  // Anodized dark aluminum window frame (non-overlapping inside rough opening)
+  addBox(WINDOW_SPEC.width + frameT * 2, frameT, frameD, 0, winTop + frameT * 0.5, WINDOW_SPEC.z, darkMetalMat);
+  addBox(WINDOW_SPEC.width + frameT * 2, frameT, frameD, 0, winBottom - frameT * 0.5, WINDOW_SPEC.z, darkMetalMat);
+  addBox(frameT, WINDOW_SPEC.height, frameD, winLeft - frameT * 0.5, WINDOW_SPEC.centerY, WINDOW_SPEC.z, darkMetalMat);
+  addBox(frameT, WINDOW_SPEC.height, frameD, winRight + frameT * 0.5, WINDOW_SPEC.centerY, WINDOW_SPEC.z, darkMetalMat);
+
+  // Stone/concrete window sill cleanly below the bottom frame
+  addBox(WINDOW_SPEC.width + frameT * 2 + 0.14, sillH, 0.34, 0, winBottom - frameT - sillH * 0.5, WINDOW_SPEC.z + 0.01, sillMat);
 
   // Baseboards
   addBox(0.03, 0.11, ROOM_BOUNDS.depth, -ROOM_BOUNDS.halfW + 0.015, 0.055, 0, darkMetalMat, false, true, false);
@@ -220,7 +230,7 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
     roughness: 0.88,
     metalness: 0.02,
   });
-  addBox(16, 0.2, 10, 0, -0.1, -8.4, exteriorDeckMat, false, true, true);
+  addBox(16, 0.2, 10, 0, -0.1, -8.45, exteriorDeckMat, false, true, true);
   // Low exterior parapet
   addBox(16, 0.65, 0.25, 0, 0.325, -13.2, wallMat, true, true, false);
 

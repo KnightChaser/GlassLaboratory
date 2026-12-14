@@ -44,7 +44,6 @@ export class GlassWindow {
       envMapIntensity: 1.9,
       attenuationColor: new THREE.Color('#ccebe0'),
       attenuationDistance: 0.55,
-      transparent: true,
     });
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
@@ -54,16 +53,16 @@ export class GlassWindow {
       roughness: 0.28,
       metalness: 0.0,
       envMapIntensity: 1.3,
-      transparent: true,
     });
 
     this.createIntactPane();
   }
 
   private createIntactPane(): void {
+    const inset = 0.004;
     const geo = new THREE.BoxGeometry(
-      WINDOW_SPEC.width,
-      WINDOW_SPEC.height,
+      WINDOW_SPEC.width - inset,
+      WINDOW_SPEC.height - inset,
       WINDOW_SPEC.thickness
     );
     this.intactMesh = new THREE.Mesh(geo, this.glassMat);
@@ -100,14 +99,17 @@ export class GlassWindow {
     }
 
     // Convert world impact to pane [0..width] x [0..height]
-    const paneLeft = WINDOW_SPEC.centerX - WINDOW_SPEC.width * 0.5;
-    const paneBottom = WINDOW_SPEC.centerY - WINDOW_SPEC.height * 0.5;
+    const inset = 0.004;
+    const paneW = WINDOW_SPEC.width - inset;
+    const paneH = WINDOW_SPEC.height - inset;
+    const paneLeft = WINDOW_SPEC.centerX - paneW * 0.5;
+    const paneBottom = WINDOW_SPEC.centerY - paneH * 0.5;
     const impactU = worldImpactPoint.x - paneLeft;
     const impactV = worldImpactPoint.y - paneBottom;
 
     const specs = generateGlassShards(
-      WINDOW_SPEC.width,
-      WINDOW_SPEC.height,
+      paneW,
+      paneH,
       WINDOW_SPEC.thickness,
       impactU,
       impactV
@@ -123,7 +125,7 @@ export class GlassWindow {
 
       const mesh = new THREE.Mesh(spec.geometry, [this.glassMat, this.edgeMat]);
       mesh.position.set(wx, wy, wz);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       this.scene.add(mesh);
 

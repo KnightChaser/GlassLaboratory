@@ -9,6 +9,10 @@
   - Integrated recorded room impulse response (`room_ir.wav`) into `ConvolverNode`.
   - Integrated recorded glass shatter (`shatter_1.wav`, `shatter_2.mp3`, `shatter_3.mp3`), glass debris (`debris_1.mp3`, `debris_2.mp3`), extinguisher impacts (`ext_impact_heavy.mp3`, `ext_impact_light.wav`), throw whoosh (`whoosh.mp3`), and subtle looping room tone (`room_tone.mp3`).
 - **Spawn Framing**: Adjusted spawn position and pedestal placement so both the glass window and fire extinguisher are visible immediately on entry.
+- **Rendering Correctness (Goal 01)**:
+  - Eliminated coplanar Z-fighting between the front wall, aluminum window frame, stone windowsill, and exterior deck in `RoomBuilder.ts`.
+  - Removed `transparent: true` from transmissive `MeshPhysicalMaterial`s in `GlassWindow.ts` so `depthWrite` remains enabled without sorting glitches.
+  - Inset glass pane and fracture bounds by `4mm` from the frame and disabled `castShadow` on thin glass shards to eliminate self-shadowing stripes.
 
 ## Known Remaining Items
 - `korean_fire_extinguisher_01_4k.blend.zip` is a Blender `.blend` source file without a pre-exported `.glb`/`.gltf`; the high-detail procedural fire extinguisher remains in use until a `.glb` export is added.
