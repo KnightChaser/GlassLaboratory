@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { EXTINGUISHER_MASS, GLASS_DENSITY, PhysicsWorld } from '../physics/PhysicsWorld';
 import { WINDOW_SPEC } from '../scene/RoomBuilder';
 import { extrude, fracture, supported } from './GlassFracture';
 
@@ -154,6 +154,12 @@ export class GlassWindow {
       }
     });
     const remaining = supported(fragments, loose);
+    // Share a finite fraction of the strike across newly released glass.
+    // Already loose pieces get their impulses exclusively from Rapier.
+    const releasedMass = this.shards.reduce((total, s, i) =>
+      total + (s.isStatic && loose.has(i) ? s.area * WINDOW_SPEC.thickness * GLASS_DENSITY : 0), 0);
+    const transfer = EXTINGUISHER_MASS / (EXTINGUISHER_MASS + releasedMass);
+    const launchSpeed = Math.min(7, speed * 0.48, speed * transfer);
     this.shards.forEach((s, i) => {
       if (!s.isStatic || remaining.has(i)) return;
       s.isStatic = false;
@@ -163,14 +169,15 @@ export class GlassWindow {
       if (!loose.has(i)) return;
       const dx = s.mesh.position.x - point.x, dy = s.mesh.position.y - point.y;
       const distance = Math.max(0.06, Math.hypot(dx, dy));
-      const kick = Math.min(7, speed * 0.48) / (1 + 2 * distance);
+      const kick = launchSpeed / (1 + 2 * distance);
       const spin = THREE.MathUtils.randFloatSpread;
       s.body.setLinvel({
         x: kick * (dx / distance * 0.52 + spin(0.15)),
         y: kick * (dy / distance * 0.42 + spin(0.15)),
         z: -kick * (1 + spin(0.48)),
       }, true);
-      s.body.setAngvel({ x: spin(12), y: spin(12), z: spin(16) }, true);
+      const rotation = Math.min(16, kick / Math.sqrt(s.area));
+      s.body.setAngvel({ x: spin(rotation), y: spin(rotation), z: spin(rotation) }, true);
     });
 
     this.batchAttached(remaining);

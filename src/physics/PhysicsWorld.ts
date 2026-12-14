@@ -1,6 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 
+export const GLASS_DENSITY = 2500; // kg/m³
+export const EXTINGUISHER_MASS = 6; // kg, including the base
+
 export type BodyTag = 'world' | 'extinguisher' | 'glass_pane' | 'glass_shard';
 
 export interface CollisionImpact {
@@ -77,7 +80,7 @@ export class PhysicsWorld {
     // Main cylinder collider (radius 0.076m, half-height 0.25m)
     // Six kg total, weighted toward the base. Explicit masses avoid double-counting overlapping volumes.
     const cylDesc = RAPIER.ColliderDesc.cylinder(0.25, 0.076)
-      .setMass(5.25)
+      .setMass(EXTINGUISHER_MASS - 0.75)
       .setFriction(0.68)
       .setRestitution(0.07)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
@@ -123,7 +126,7 @@ export class PhysicsWorld {
     }
 
     colliderDesc
-      .setDensity(2500) // kg/m³
+      .setDensity(GLASS_DENSITY)
       .setFriction(0.65)
       .setRestitution(0.09)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
@@ -182,7 +185,7 @@ export class PhysicsWorld {
       const shard = t1 === 'glass_shard' ? a : t2 === 'glass_shard' ? b : undefined;
       if (!other && !shard) return;
       const low = Math.min(a.handle, b.handle), high = Math.max(a.handle, b.handle);
-      const pairs = events.get(low) ?? new Map();
+      const pairs = events.get(low) ?? new Map<number, { impact: CollisionImpact; fire: () => void }>();
       this.world.contactPair(this.world.getCollider(h1), this.world.getCollider(h2), (m, flipped) => {
         const normal = new THREE.Vector3().copy(m.normal());
         if (flipped) normal.negate();
