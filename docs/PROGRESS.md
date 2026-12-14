@@ -54,3 +54,8 @@ Run the physics checks with `node --experimental-strip-types --test tests/physic
 Direct extinguisher strikes at 2.1 m/s or faster can split loose shards of at least 12 cm². Fresh pieces have a 120 ms grace period. Subdivision stops at 192 total pieces per pane. Breaks pair a short shatter and thud at one audio timestamp. Ordinary clinks use debris recordings only. Additional cross-cracks share the attached glass batch.
 
 Browser checks covered gentle and hard drops, subsequent pane damage and reset. Run both suites with Node 22.6+ using `node --experimental-strip-types --test tests/physics.mjs tests/fracture.mjs`.
+
+## Follow-up checks — debris and sound
+
+- Profile sustained frame times with repeated crushing near the 192-piece limit. A stable initial fragment count alone does not establish the cost of persistent debris.
+- Listen for balance between the short shatter, metal thud and clinks on headphones and speakers. Matching Web Audio start times only verifies scheduling.
