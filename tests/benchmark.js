@@ -1,0 +1,146 @@
+import * as T from 'three';
+import {PhysicsWorld} from '../src/physics/PhysicsWorld';
+import {GlassWindow} from '../src/glass/GlassWindow';
+import {buildRoom,loadEnvironment} from '../src/scene/RoomBuilder';
+import {FireExtinguisher} from '../src/scene/FireExtinguisher';
+
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(62,16/9,.05,80);
+const renderer = new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(480,270);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .94;
+document.body.append(renderer.domElement);
+const out = document.querySelector('pre');
+const log = msg => out.textContent += msg + '\n';
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const physics = await PhysicsWorld.create();
+await loadEnvironment(scene,renderer);
+const loaded = new Promise(resolve => T.DefaultLoadingManager.onLoad = resolve);
+buildRoom(scene,physics);
+const tank = new FireExtinguisher(scene,physics);
+const glass = new GlassWindow(scene,physics);
+await loaded;
+const point = new T.Vector3(0,1.7,-3.24), zero = new T.Vector3();
+function step(n) {
+  for(let i=0;i<n;i++) physics.advance(1/120,dt=>glass.updateDebris(camera.position,zero,dt));
+  tank.syncFromPhysics();
+  glass.syncFromPhysics();
+}
+function draw() { renderer.render(scene,camera); }
+function home() {
+  glass.reset();
+  tank.reset();
+  camera.position.set(0,1.68,-1.05);
+  camera.lookAt(point);
+  step(60);
+  draw();
+}
+function seeded(fn) {
+  const previous = Math.random;
+  let seed = 1007;
+  Math.random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+  try { fn(); } finally { Math.random = previous; }
+}
+const memory = () => [physics.world.bodies.len(),physics.world.colliders.len(),renderer.info.memory.geometries,
+  renderer.info.memory.textures,renderer.info.programs.length].join('/');
+async function sample(label, n=20) {
+  let last = await frame();
+  const times = [];
+  for(let i=0;i<n;i++){
+    step(2);
+    draw();
+    const now = await frame();
+    times.push(now-last);
+    last = now;
+  }
+  times.sort((a,b)=>a-b);
+  log(label+' median/p95 ms '+times[n/2-1].toFixed(1)+'/'+times[Math.ceil(n*.95)-1].toFixed(1)+' calls '+renderer.info.render.calls);
+}
+async function benchmark() {
+  home();
+  await sample('intact');
+  const start = performance.now();
+  seeded(()=>glass.shatter(point,13));
+  log('fracture CPU ms '+(performance.now()-start).toFixed(1));
+  await sample('falling');
+  step(1200);
+  camera.position.set(0,1.55,-2.85);
+  camera.lookAt(0,0,-4.7);
+  await sample('settled');
+  const crushStart = performance.now();
+  seeded(()=>{
+    for(let pass=0;pass<8;pass++){
+      step(18);
+      for(const s of [...glass.shards]){
+        if (!s.isStatic) glass.breakLooseShard(s.body.handle,s.mesh.position,5);
+      }
+    }
+  });
+  log('crush CPU incl 144 ticks '+(performance.now()-crushStart).toFixed(1)+' ms, pieces '+glass.shards.length);
+  await sample('crushed');
+  step(1200);
+  await sample('dense settled');
+  log('awake '+glass.shards.filter(s=>!s.isStatic&&!s.body.isSleeping()).length);
+  const sleeper = glass.shards.find(s=>!s.isStatic && s.body.isSleeping());
+  if (sleeper) {
+    const start = sleeper.mesh.position.clone();
+    sleeper.body.applyImpulse({x:0,y:sleeper.body.mass()*2,z:0},true);
+    step(15);
+    draw();
+    log('wake travel '+start.distanceTo(sleeper.mesh.position).toFixed(3)+' m');
+  }
+}
+async function resets() {
+  home();
+  log('bodies/colliders/geometries/textures/programs');
+  for(let i=1;i<=30;i++){
+    seeded(()=>glass.shatter(point,13));
+    step(4);
+    draw();
+    home();
+    if(i===1||i%5===0)log(i+' '+memory());
+    await frame();
+  }
+}
+function throws() {
+  home();
+  const results = [];
+  physics.setCallbacks({
+    onExtinguisherGlassImpact({point,speed}) {
+      const kind = glass.strike(point,speed);
+      if(kind !== 'ignored') results.push(kind+' '+speed.toFixed(2));
+    },
+  });
+  for (let i=0;i<3 && !glass.isShattered;i++) {
+    tank.reset();
+    tank.body.setTranslation({x:0,y:1.85,z:-2.62},true);
+    tank.body.setLinvel({x:0,y:0,z:-4.25},true);
+    step(60);
+  }
+  physics.setCallbacks({});
+  step(720);
+  camera.position.set(0,.85,-3.56);
+  camera.lookAt(0,0,-4.32);
+  draw();
+  log('solver '+results.join(', '));
+}
+function strike(speed, x=0) {
+  step(30);
+  const result = glass.strike(point.clone().setX(x),speed);
+  step(10);
+  draw();
+  log(result+' segments '+(glass.cracks.parent ? glass.cracks.geometry.attributes.position?.count ?? 0 : 0)/(glass.isShattered?4:2)+' bodies '+physics.world.bodies.len());
+}
+home();
+for(const [id,fn] of Object.entries({throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+  const button = document.getElementById(id);
+  button.disabled=false;
+  button.onclick=async()=>{
+    for(const b of document.querySelectorAll('button')) b.disabled=true;
+    try {await fn();log(id+' done');}
+    finally {for(const b of document.querySelectorAll('button')) b.disabled=false;}
+  };
+}
+log('ready');
