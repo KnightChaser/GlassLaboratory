@@ -82,7 +82,8 @@ export class GlassWindow {
       transmission: 0.992,
       ior: 1.52,
       thickness: WINDOW_SPEC.thickness,
-      roughness: 0.045,
+      // The CC0 opacity mask averages 0.136. Only dense streaks exceed the smooth-glass floor.
+      roughness: 0.32,
       roughnessMap: smudgeTex,
       specularIntensity: 0.94,
       metalness: 0.0,
