@@ -70,3 +70,7 @@ Nine matched browser views included grazing glass, broken edges, settled debris 
 ## Goal 12 — Acoustic realism
 
 Kept existing recordings and shortened thud tails to avoid false bounces. Limited simultaneous clinks and aligned their attacks. The browser comparison measured peak RMS of 0.080–0.086 for four impact surfaces, 0.00484 during motion and 0.00006 at rest. The window path changed from pane to clear and back after reset. These are sample readings, not calibrated loudness. Motion is synthesized and obstruction uses one straight path.
+
+## Goal 13 — Structural refinement
+
+The seeded 13 m/s angled strike left 87 pieces attached. After one second 74 remained, with attached area down from 6.606 to 5.610 square metres. At two seconds the count held and no loose centres remained within 2 cm of the pane above 0.85 m. Three 4.19 m/s solver contacts still produced two cracks then a break. Nine Node tests passed.

@@ -2,7 +2,7 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-**Next session — start with Goal 13.** Goals 10 through 12 are implemented. Keep the diagnostics below for future comparisons.
+**Next session — start with Goal 14.** Goals 10 through 13 are implemented. Keep the diagnostics below for future comparisons.
 
 ## 10 — Progressive glass damage (complete)
 
@@ -28,9 +28,9 @@ Extended dense run measured 16.6 ms median and 29.2 ms p95 over 300 frames. A sl
 
 Contact speed, impulse and material shape recorded impacts. Slip and rolling drive one filtered noise loop. Exterior sounds are filtered through the wall or retained glass and pass through actual openings. Run /tests/audio.html on the dev server for a listening comparison. Physical speaker and headphone balance still needs a listening pass.
 
-## 13 — Structural refinement
+## 13 — Structural refinement (implemented)
 
-Connectivity alone can support a large plate through a narrow neck. Explore strength based on shared edge length, supported weight and accumulated stress. Check delayed collapses, directionality and irregular silhouettes without breaking matching seams.
+Shared seam length, orientation, frame contact and accumulated damage limit the weight each path supports. Disconnected glass releases immediately. Overloaded regions release after 0.10–0.65 seconds. In /tests/benchmark.html choose Angled strike and advance twice to inspect clearance. Strengths and the 0.24 m/s separation speed are gameplay approximations.
 
 ## 14 — Optical refinement
 
