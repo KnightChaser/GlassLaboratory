@@ -37,6 +37,7 @@ export class GlassWindow {
 
   private intactMesh: THREE.Mesh | null = null;
   private intactBody: RAPIER.RigidBody | null = null;
+  private releaseSide = -1;
   private support = new PaneSupport();
   private damageHistory = new PaneDamage(width, height);
   private pattern?: ReturnType<typeof fracture>;
@@ -256,6 +257,7 @@ export class GlassWindow {
     direction = new THREE.Vector3(0, 0, -1)): void {
     const hit = new THREE.Vector2(point.x - left, point.y - bottom);
     const drift = new THREE.Vector2(direction.x, direction.y);
+    this.releaseSide = direction.z > 0 ? 1 : -1;
     this.support.stress(this.pattern!, hit, drift, speed);
     const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61) * (secondary ? 0.82 : 1);
     const loose = new Set<number>();
@@ -288,8 +290,11 @@ export class GlassWindow {
       s.isStatic = false;
       this.layoutDirty = true;
       s.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-      // Unsupported plates start from rest and fall under gravity.
-      if (!strike || !loose.has(i)) return;
+      if (!strike || !loose.has(i)) {
+        // Slight out-of-plane tipping clears the 12 mm interlocking rims.
+        s.body.setLinvel({ x: 0, y: 0, z: this.releaseSide * 0.24 }, true);
+        return;
+      }
       const { point, direction } = strike;
       const dx = s.mesh.position.x - point.x, dy = s.mesh.position.y - point.y;
       const distance = Math.max(0.06, Math.hypot(dx, dy));
