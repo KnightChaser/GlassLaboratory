@@ -55,6 +55,7 @@ export class HUD {
           <span class="key-badge">Right-Click / G</span><span>Drop gently</span>
           <span class="key-badge">F</span><span>Retrieve extinguisher</span>
           <span class="key-badge">R</span><span>Reset room</span>
+          <span class="key-badge">F3 / F4</span><span>Debug stats / collider outlines</span>
         </div>
         <button class="start-cta" id="btn-start">Click to Enter Laboratory</button>
       </div>

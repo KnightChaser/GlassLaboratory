@@ -6,6 +6,7 @@ import { FirstPersonController } from './player/FirstPersonController';
 import { FireExtinguisher } from './scene/FireExtinguisher';
 import { buildRoom, loadEnvironment } from './scene/RoomBuilder';
 import './style.css';
+import { DebugOverlay } from './ui/DebugOverlay';
 import { HUD } from './ui/HUD';
 
 async function bootstrap(): Promise<void> {
@@ -119,6 +120,8 @@ async function bootstrap(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => audio.updateMotion());
 
+  const debug = new DebugOverlay(app, physics.world);
+
   // Main loop
   let lastTime = performance.now();
   function animate(now: number): void {
@@ -141,6 +144,7 @@ async function bootstrap(): Promise<void> {
 
     glassWindow.reflect(renderer, camera, extinguisher.group, now);
     renderer.render(scene, camera);
+    debug.draw(renderer, camera, extinguisher, now);
   }
 
   requestAnimationFrame(animate);

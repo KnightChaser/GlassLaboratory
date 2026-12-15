@@ -223,3 +223,20 @@ canvas {
 .start-cta:active {
   transform: scale(0.99);
 }
+
+.debug-panel {
+  position: fixed;
+  inset: 12px auto auto 12px;
+  z-index: 21;
+  pointer-events: none;
+  margin: 0;
+  padding: 10px 13px;
+  color: #e1f9ff;
+  background: rgba(6, 16, 24, .86);
+  border-left: 3px solid #65dfce;
+  border-radius: 4px;
+  font: 12px/1.55 Consolas, monospace;
+}
+@media (max-width: 640px) {
+  .debug-panel { top: 56px; font-size: 11px; }
+}
