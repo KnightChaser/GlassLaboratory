@@ -94,7 +94,11 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
         shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
           vec3 gap = vec3(3.6, 1.65, 3.2) - abs(roomPosition - vec3(0.,1.65,0.));
           vec3 occlusion = (1. - roomAxis) * exp(-max(gap, vec3(0.)) * 6.);
-          reflectedLight.indirectDiffuse *= 1. - 0.32 * min(1.6, dot(occlusion, vec3(1.)));`);
+          float corner = dot(occlusion, vec3(1.));
+          float trim = exp(-abs(roomPosition.y - .11) * 32.) * (1. - roomAxis.y);
+          float ambient = exp(-.36 * corner - .28 * trim);
+          reflectedLight.indirectDiffuse *= ambient;
+          reflectedLight.indirectSpecular *= ambient;`);
     };
   }
   wallMat.shadowSide = THREE.DoubleSide;
@@ -264,12 +268,12 @@ export function buildRoom(scene: THREE.Scene, physics: PhysicsWorld): void {
   addBox(WINDOW_SPEC.width + 0.24, 0.012, 0.12, 0, openBottom - 0.006, -3.13, seal, false, true, false);
   addBox(WINDOW_SPEC.width + 0.25, 0.034, 0.026, 0, openBottom + 0.023, -3.049, sillMat, false, true, false);
 
-  // Baseboards
-  addBox(0.03, 0.11, ROOM_BOUNDS.depth, -ROOM_BOUNDS.halfW + 0.015, 0.055, 0, darkMetalMat, false, true, false);
-  addBox(0.03, 0.11, ROOM_BOUNDS.depth, ROOM_BOUNDS.halfW - 0.015, 0.055, 0, darkMetalMat, false, true, false);
-  addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, ROOM_BOUNDS.halfD - 0.015, darkMetalMat, false, true, false);
+  // Matte trim avoids a continuous mirror highlight along the top edge.
+  addBox(0.03, 0.11, ROOM_BOUNDS.depth - 0.06, -ROOM_BOUNDS.halfW + 0.015, 0.055, 0, seal, false, true, false);
+  addBox(0.03, 0.11, ROOM_BOUNDS.depth - 0.06, ROOM_BOUNDS.halfW - 0.015, 0.055, 0, seal, false, true, false);
+  addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, ROOM_BOUNDS.halfD - 0.015, seal, false, true, false);
 
-  addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, -ROOM_BOUNDS.halfD + 0.015, darkMetalMat, false, true, false);
+  addBox(ROOM_BOUNDS.width, 0.11, 0.03, 0, 0.055, -ROOM_BOUNDS.halfD + 0.015, seal, false, true, false);
 
   // Ceiling linear LED fixtures
   const ledMat = new THREE.MeshStandardMaterial({

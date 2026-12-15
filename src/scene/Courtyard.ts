@@ -34,16 +34,19 @@ export function buildCourtyard(scene: THREE.Scene): void {
       block('stone', '#e2ded4', x, y + 1.22, z + 0.19, width, 0.18, 0.55);
       for (let bay = 0; bay < bays; bay++) {
         const cx = x - width / 2 + (bay + 0.5) * span;
+        // Keep mullions aligned vertically but vary the rhythm by wing.
+        const split = x > 0 ? -0.38 : x < 0 ? 0.38 : 0;
+        const pier = (bay + (x > 0 ? 1 : 0)) % 3 === 0;
         const tint = ['#859ea8', '#566d7b', '#8fa3a6', '#58717a', '#708588'][(bay * 7 + floor * 3) % 5];
         block('trim', '#313b42', cx, y, z + 0.05, 2.53, 2.32, 0.12);
         block('window', tint, cx, y, z + 0.12, 2.38, 2.16, 0.04);
-        block('trim', '#38444b', cx + 0.38, y, z + 0.16, 0.065, 2.2, 0.08);
-        block('trim', '#404d54', cx, y + 0.58, z + 0.16, 2.4, 0.055, 0.08);
-        block('stone', wall, cx - 1.34, y, z + 0.19, 0.17, 2.5, 0.47);
+        block('trim', '#38444b', cx + split, y, z + 0.16, 0.065, 2.2, 0.08);
+        if (x <= 0 || pier) block('trim', '#404d54', cx, y + 0.58, z + 0.16, 2.4, 0.055, 0.08);
+        block('stone', wall, cx - 1.34, y, z + 0.19, pier ? 0.3 : 0.17, 2.5, pier ? 0.76 : 0.47);
         // Recessed reveals and staggered interior blinds give the bays depth.
-        if ((bay * 3 + floor) % 4 !== 2) {
-          const drop = 0.24 + ((bay * 7 + floor * 5) % 6) * 0.19;
-          block('stone', '#a4a49e', cx - 0.42, y + 1.05 - drop / 2, z + 0.148, 1.5, drop, 0.01);
+        if ((bay * 3 + floor + bays) % 4 !== 2) {
+          const drop = 0.24 + ((bay * 7 + floor * 5) % 6) * 0.27;
+          block('stone', '#a4a49e', cx - Math.sign(split) * 0.41, y + 1.05 - drop / 2, z + 0.148, split ? 1.5 : 2.32, drop, 0.01);
         }
         block('trim', '#56636b', cx, y - 1.17, z + 0.17, 2.6, 0.075, 0.42);
       }

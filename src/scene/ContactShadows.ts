@@ -8,7 +8,11 @@ export class ContactShadows {
 
   constructor(scene: THREE.Scene, capacity: number) {
     const material = new THREE.ShaderMaterial({
-      transparent: true,
+      // Include contact shading in the opaque snapshot sampled by glass.
+      // Draw after the floor with explicit blending and no depth writes.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
       depthWrite: false,
       vertexShader: `
         varying vec2 offset;
@@ -28,6 +32,7 @@ export class ContactShadows {
     });
     this.batch = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, capacity);
     this.batch.setColorAt(0, new THREE.Color());
+    this.batch.renderOrder = 10;
     this.batch.frustumCulled = false;
     this.batch.count = 0;
     scene.add(this.batch);
