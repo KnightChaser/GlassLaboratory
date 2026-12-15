@@ -240,3 +240,16 @@ canvas {
 @media (max-width: 640px) {
   .debug-panel { top: 56px; font-size: 11px; }
 }
+
+.debug-panel { white-space: pre; }
+.debug-panel > div:nth-child(2) { margin-top: 6px; color: #65dfce; }
+.debug-panel > div.warning { color: #ffca80; }
+.debug-panel input {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
+  accent-color: #65dfce;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.debug-panel > div:last-child { font-size: 11px; color: #c4d4dc; }

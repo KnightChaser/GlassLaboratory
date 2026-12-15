@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { GlassWindow } from '../glass/GlassWindow';
 import type { World } from '@dimforge/rapier3d-compat';
 import type { FireExtinguisher } from '../scene/FireExtinguisher';
 
 export class DebugOverlay {
-  private readonly panel = document.createElement('pre');
+  private readonly panel = document.createElement('div');
+  private readonly stats = document.createElement('div');
+  private readonly status = document.createElement('div');
   private readonly overlay = new THREE.Scene();
   private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85,
@@ -12,14 +15,44 @@ export class DebugOverlay {
   private start = 0;
   private frames = 0;
 
-  constructor(root: HTMLElement, private readonly world: World) {
+  constructor(root: HTMLElement, private readonly world: World, private readonly glass: GlassWindow) {
     this.panel.className = 'debug-panel';
     this.panel.hidden = true;
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = String(GlassWindow.minBodies);
+    slider.max = String(GlassWindow.maxBodies);
+    slider.setAttribute('aria-label', 'Maximum physics bodies');
+    slider.addEventListener('mousedown', e => e.stopPropagation());
+    slider.addEventListener('change', () => slider.blur());
+    const adjust = (value: number) => {
+      glass.bodyLimit = value;
+      slider.value = String(glass.bodyLimit);
+      this.showLimit();
+    };
+    slider.addEventListener('input', () => adjust(slider.valueAsNumber));
+    const hint = document.createElement('div');
+    hint.textContent = '[ ] ±100 · Shift ±1k · Home / End';
+    this.panel.append(this.stats, this.status, slider, hint);
+    adjust(glass.bodyLimit);
     root.append(this.panel);
     this.lines.frustumCulled = false;
     this.overlay.add(this.lines);
     window.addEventListener('keydown', event => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!this.panel.hidden) {
+        const step = event.shiftKey ? 1000 : 100;
+        const keys: Record<string, number> = {
+          BracketLeft: glass.bodyLimit - step, BracketRight: glass.bodyLimit + step,
+          Home: GlassWindow.minBodies, End: GlassWindow.maxBodies,
+        };
+        if (Object.prototype.hasOwnProperty.call(keys, event.code)) {
+          event.preventDefault();
+          adjust(keys[event.code]);
+          return;
+        }
+      }
+      if (event.shiftKey) return;
       if (event.code !== 'F3' && event.code !== 'F4') return;
       event.preventDefault();
       if (event.repeat) return;
@@ -28,6 +61,14 @@ export class DebugOverlay {
       this.frames = 0;
     });
     document.addEventListener('visibilitychange', () => { this.frames = 0; });
+  }
+
+  private showLimit(): void {
+    const limit = this.glass.bodyLimit;
+    const full = this.world.bodies.len() >= limit;
+    this.status.textContent = 'Body limit ' + limit.toLocaleString('en-US') +
+      (full ? ' · Splits paused' : limit >= 2000 ? ' · FPS risk' : '');
+    this.status.classList.toggle('warning', full || limit >= 2000);
   }
 
   draw(renderer: THREE.WebGLRenderer, camera: THREE.Camera, tank: FireExtinguisher, now: number): void {
@@ -45,7 +86,8 @@ export class DebugOverlay {
         const timing = this.frames
           ? `${Math.round(this.frames * 1000 / elapsed)} FPS   ${(elapsed / this.frames).toFixed(1)} ms/frame`
           : 'Sampling FPS…';
-        this.panel.textContent = [
+        this.showLimit();
+        this.stats.textContent = [
           timing,
           `Movable ${movable}   Awake ${movable - sleeping}   Asleep ${sleeping}`,
           `Bodies ${this.world.bodies.len()}   Colliders ${this.world.colliders.len()}`,

@@ -120,7 +120,7 @@ async function bootstrap(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => audio.updateMotion());
 
-  const debug = new DebugOverlay(app, physics.world);
+  const debug = new DebugOverlay(app, physics.world, glassWindow);
 
   // Main loop
   let lastTime = performance.now();
