@@ -187,24 +187,24 @@ export class AudioEngine {
       wh, whh,
       rt,
     ] = await Promise.all([
-      this.loadBuffer('/assets/audio/footstep_1.mp3'),
-      this.loadBuffer('/assets/audio/footstep_2.mp3'),
-      this.loadBuffer('/assets/audio/footstep_3.mp3'),
+      this.loadBuffer('/assets/audio/footstep_1.wav'),
+      this.loadBuffer('/assets/audio/footstep_2.wav'),
+      this.loadBuffer('/assets/audio/footstep_3.wav'),
       this.loadBuffer('/assets/audio/glass_hit_1.ogg'),
       this.loadBuffer('/assets/audio/shatter_1.wav'),
       this.loadBuffer('/assets/audio/shatter_2.mp3'),
-      this.loadBuffer('/assets/audio/shatter_3.mp3'),
+      this.loadBuffer('/assets/audio/shatter_3.wav'),
       this.loadBuffer('/assets/audio/shatter_4.wav'),
       this.loadBuffer('/assets/audio/shatter_5.ogg'),
-      this.loadBuffer('/assets/audio/debris_1.mp3'),
-      this.loadBuffer('/assets/audio/debris_2.mp3'),
+      this.loadBuffer('/assets/audio/debris_1.wav'),
+      this.loadBuffer('/assets/audio/debris_2.wav'),
       this.loadBuffer('/assets/audio/ext_handling.flac'),
       this.loadBuffer('/assets/audio/ext_impact_light.wav'),
-      this.loadBuffer('/assets/audio/ext_impact_med.mp3'),
-      this.loadBuffer('/assets/audio/ext_impact_heavy.mp3'),
-      this.loadBuffer('/assets/audio/whoosh.mp3'),
-      this.loadBuffer('/assets/audio/whoosh_heavy.mp3'),
-      this.loadBuffer('/assets/audio/room_tone.mp3'),
+      this.loadBuffer('/assets/audio/ext_impact_med.wav'),
+      this.loadBuffer('/assets/audio/ext_impact_heavy.wav'),
+      this.loadBuffer('/assets/audio/whoosh.wav'),
+      this.loadBuffer('/assets/audio/whoosh_heavy.wav'),
+      this.loadBuffer('/assets/audio/room_tone.wav'),
     ]);
 
     this.footstepBuffers = [f1, f2, f3].filter((b): b is AudioBuffer => b !== null);
@@ -315,8 +315,8 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
 
     src.connect(g).connect(this.dryGain!);
-    const offset = Math.random() * Math.max(0, buf.duration - 0.3);
-    src.start(now, offset, 0.25);
+    // Each clip contains a single heel strike aligned with the gain attack.
+    src.start(now, 0, 0.25);
   }
 
   public playPaneContact(pos: THREE.Vector3, speed: number, kind: 'tap' | 'chip' | 'crack'): void {
