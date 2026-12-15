@@ -62,3 +62,12 @@ test('repeated strikes weaken seams preferentially along travel', () => {
     }
   }
 });
+
+test('a single remaining body slot splits a plate without losing area', () => {
+  const { fragments } = fracture(3.356, 2.116, new Vector2(1, 1), 17);
+  assert.ok(fragments.length <= 176);
+  const plate = fragments.sort((a,b) => b.area - a.area)[0];
+  const children = subdivide(plate, plate.center, 6, 2);
+  assert.equal(children.length, 2);
+  assert.ok(Math.abs(children[0].area + children[1].area - plate.area) < 1e-8);
+});

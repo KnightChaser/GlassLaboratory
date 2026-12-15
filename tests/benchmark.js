@@ -187,6 +187,32 @@ function probe() {
   preview.background = glass.reflection.target.texture;
   renderer.render(preview,camera);
 }
+function budget() {
+  const previous = glass.bodyLimit;
+  try {
+    home();
+    glass.bodyLimit = 200;
+    seeded(()=>glass.shatter(point,13));
+    for (const [limit, expected] of [[200,200],[350,350],[200,350],[400,400]]) {
+      glass.bodyLimit = limit;
+      seeded(()=>{
+        for(let pass=0;pass<12;pass++) {
+          step(18);
+          for(const s of [...glass.shards]) {
+            if (!s.isStatic) glass.breakLooseShard(s.body.handle,s.mesh.position,5);
+          }
+        }
+      });
+      const count = physics.world.bodies.len();
+      const area = glass.shards.reduce((sum,s)=>sum+s.shape.area,0);
+      log('limit '+limit+' bodies '+count+' area '+area.toFixed(4));
+      if (count !== expected || Math.abs(area - 3.356*2.116)>1e-6) throw Error('Body budget regression');
+    }
+  } finally {
+    glass.bodyLimit = previous;
+    home();
+  }
+}
 function pile() {
   home();
   seeded(()=>glass.shatter(point,13));
@@ -202,7 +228,7 @@ function resize() {
   draw();
 }
 home();
-for(const [id,fn] of Object.entries({probe,compare,reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+for(const [id,fn] of Object.entries({budget,probe,compare,reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
   const button = document.getElementById(id);
   button.disabled=false;
   button.onclick=async()=>{
