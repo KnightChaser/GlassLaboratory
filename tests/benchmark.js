@@ -146,8 +146,33 @@ function angled() {
   step(8);
   reportSupport();
 }
+function view(x,y,z,u,v,w) {
+  camera.position.set(x,y,z);
+  camera.lookAt(u,v,w);
+  draw();
+}
+function reflect() {
+  home();
+  tank.body.setTranslation(new T.Vector3(.32,1.48,-2.6),true);
+  tank.syncFromPhysics();
+  view(-.55,1.6,-1.55,0,1.65,-3.24);
+}
+function pile() {
+  home();
+  seeded(()=>glass.shatter(point,13));
+  step(480);
+  view(.38,.38,-3.74,0,0,-4.55);
+}
+function resize() {
+  const w = renderer.domElement.width === 480 ? 960 : 480;
+  renderer.setSize(w,w*9/16,false);
+  renderer.domElement.style.width = '480px';
+  renderer.domElement.style.height = '270px';
+  log('width '+w);
+  draw();
+}
 home();
-for(const [id,fn] of Object.entries({angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+for(const [id,fn] of Object.entries({reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
   const button = document.getElementById(id);
   button.disabled=false;
   button.onclick=async()=>{
