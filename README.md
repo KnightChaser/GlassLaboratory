@@ -30,6 +30,12 @@ npm run preview
 - **F3** toggles FPS, frame time, movable bodies (awake and sleeping), physics totals, extinguisher state and camera position.
 - **F4** independently toggles Rapier collider outlines and body axes through surfaces. Decorative meshes without colliders are excluded. Both overlays start off and survive room resets.
 
+### Live body budget
+
+Open F3 to adjust the total Rapier body limit from 200 to 20,000. Use the slider with a free cursor or press [ and ] for steps of 100, Shift with either key for 1,000, and Home or End for the endpoints. R keeps the setting. Reload restores 213.
+
+Fixed and sleeping bodies count. Lowering the cap preserves debris and blocks further subdivision until there is room. Raising it allows future splits. Pane complexity and minimum shard size still apply. High counts can slow physics and F4 rendering considerably.
+
 ## Asset Credits
 
 See [CREDITS.md](./CREDITS.md) for the CC0 HDRI environment map and procedural texture/audio details.
