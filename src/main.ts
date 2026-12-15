@@ -1,3 +1,4 @@
+import { glassRules } from './glass/GlassRules';
 import * as THREE from 'three';
 import { AudioEngine } from './audio/AudioEngine';
 import { GlassWindow } from './glass/GlassWindow';
@@ -53,7 +54,7 @@ async function bootstrap(): Promise<void> {
       const area = glassWindow.getShardArea(shardHandle);
       if (glassWindow.breakLooseShard(shardHandle, point, speed)) {
         audio.playDebrisBreak(point, speed, area, impact.impulse);
-      } else if (speed >= 1.6 && glassWindow.hitAttachedShard(shardHandle, point, speed, impact.direction)) {
+      } else if (speed >= glassRules.attachedSpeed && glassWindow.hitAttachedShard(shardHandle, point, speed, impact.direction)) {
         audio.playShatter(impact.point, impact.speed * 0.75, true);
       } else {
         audio.playShardClink(shardHandle, point, speed, area, impact.impulse, 'metal');

@@ -1,3 +1,4 @@
+import { glassRules } from './GlassRules.ts';
 import { Vector2 } from 'three';
 import { branchAt, fracture, type Pattern } from './GlassFracture.ts';
 
@@ -26,9 +27,9 @@ export class PaneDamage {
   public hit(point: Vector2, speed: number) {
     if (this.cooldown > 0) return 'ignored';
     // Compound colliders can register over consecutive solver ticks.
-    this.cooldown = 0.09;
-    if (speed < 1.15) return 'tap';
-    const previous = this.zones.find(z => z.point.distanceTo(point) < 0.24);
+    this.cooldown = glassRules.contactCooldown;
+    if (speed < glassRules.tapSpeed) return 'tap';
+    const previous = this.zones.find(z => z.point.distanceTo(point) < glassRules.zoneRadius);
     if (!this.pattern) {
       this.pattern = fracture(this.width, this.height, point, speed);
     } else if (!previous) {
@@ -37,7 +38,7 @@ export class PaneDamage {
     const zone = previous ?? { point: point.clone(), damage: 0 };
     if (!previous) this.zones.push(zone);
     // Local accumulation lets an uncharged throw mark the pane before it opens.
-    zone.damage += (speed / 6.4) ** 2;
+    zone.damage += (speed / glassRules.breakSpeed) ** 2;
     const distributed = this.zones.reduce((sum, z) => sum + (z === zone ? 0 : z.damage), 0);
     if (zone.damage + distributed * 0.12 >= 1) return 'break';
     return zone.damage < 0.16 ? 'chip' : 'crack';

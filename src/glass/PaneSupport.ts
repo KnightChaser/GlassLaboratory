@@ -1,3 +1,4 @@
+import { glassRules } from './GlassRules.ts';
 import type { Pattern } from './GlassFracture';
 import type { Vector2 } from 'three';
 
@@ -38,7 +39,7 @@ export class PaneSupport {
     seams.forEach(({ left, right, a, b }, i) => {
       if (!attached.has(left) || !attached.has(right)) return;
       const length = a.distanceTo(b);
-      if (length < 0.006) return;
+      if (length < glassRules.minBridge) return;
       // Horizontal seams carry more vertical load than side cantilevers.
       const strength = (0.256 * length + 0.149 * Math.abs(a.x - b.x)) * (1 - (this.fatigue.get(i) ?? 0));
       link(left, right, strength, strength);

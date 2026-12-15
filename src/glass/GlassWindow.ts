@@ -1,3 +1,5 @@
+import { attachedGeometry } from './AttachedGeometry';
+import { glassRules, openingRadius } from './GlassRules.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { EXTINGUISHER_MASS, GLASS_DENSITY, PhysicsWorld } from '../physics/PhysicsWorld';
@@ -228,8 +230,8 @@ export class GlassWindow {
     const parent = this.shardByHandle.get(handle);
     const available = this.limit - this.physics.world.bodies.len();
     // Do not fracture fresh children again in the same contact burst.
-    if (!parent || parent.isStatic || parent.age < 0.12 || speed < 2.1 ||
-        parent.shape.area < 0.0012 || available <= 0) return false;
+    if (!parent || parent.isStatic || parent.age < glassRules.minSplitAge || speed < glassRules.splitSpeed ||
+        parent.shape.area < glassRules.minSplitArea || available <= 0) return false;
 
     const body = parent.body;
     const position = new THREE.Vector3().copy(body.translation());
@@ -284,7 +286,7 @@ export class GlassWindow {
     const drift = new THREE.Vector2(direction.x, direction.y);
     this.releaseSide = direction.z > 0 ? 1 : -1;
     this.support.stress(this.pattern!, hit, drift, speed);
-    const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61) * (secondary ? 0.82 : 1);
+    const radius = openingRadius(speed) * (secondary ? 0.82 : 1);
     const loose = new Set<number>();
     this.shards.forEach((s, i) => {
       const offset = s.shape.center.clone().sub(hit);
@@ -334,7 +336,10 @@ export class GlassWindow {
       s.body.setAngvel({ x: spin(rotation), y: spin(rotation), z: spin(rotation) }, true);
     });
 
-    this.batchAttached(remaining);
+    this.attached.geometry.dispose();
+    this.attached.visible = remaining.size > 0;
+    this.attached.geometry = attachedGeometry(this.shards, seams, remaining,
+      this.cracks.position, WINDOW_SPEC.thickness);
 
     // Fade across intact seams and catch light along newly exposed rims.
     const lines: number[] = [];
@@ -353,47 +358,6 @@ export class GlassWindow {
     this.cracks.geometry = new THREE.BufferGeometry();
     this.cracks.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
     this.cracks.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  }
-
-  // The pane and loose debris each have their own face and edge batch.
-  private batchAttached(remaining: Set<number>): void {
-    this.attached.geometry.dispose();
-    const batch = new THREE.BufferGeometry();
-    this.attached.geometry = batch;
-    this.attached.visible = remaining.size > 0;
-    if (!remaining.size) return;
-
-    const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
-    // The intact portion has two continuous faces. Internal sidewalls at a
-    // shared cut would refract the background again at grazing angles.
-    for (const index of remaining) {
-      const mesh = this.shards[index].mesh;
-      const { position, normal, uv } = mesh.geometry.attributes;
-      const group = mesh.geometry.groups[0];
-      for (let i = group.start; i < group.start + group.count; i++) {
-        positions.push(position.getX(i) + mesh.position.x, position.getY(i) + mesh.position.y,
-          position.getZ(i) + mesh.position.z);
-        normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-        uvs.push(uv.getX(i), uv.getY(i));
-      }
-    }
-    batch.addGroup(0, positions.length / 3, 0);
-    const edgeStart = positions.length / 3;
-    const half = WINDOW_SPEC.thickness / 2;
-    for (const { a, b, left, right } of this.pattern!.seams) {
-      if (remaining.has(left) === remaining.has(right)) continue;
-      const [p, q] = remaining.has(left) ? [a, b] : [b, a];
-      const n = new THREE.Vector2(q.y - p.y, p.x - q.x).normalize();
-      for (const [v, z] of [[p, -half], [q, -half], [q, half], [p, -half], [q, half], [p, half]] as const) {
-        positions.push(v.x + this.cracks.position.x, v.y + this.cracks.position.y, WINDOW_SPEC.z + z);
-        normals.push(n.x, n.y, 0);
-        uvs.push(0, 0);
-      }
-    }
-    batch.addGroup(edgeStart, positions.length / 3 - edgeStart, 1);
-    batch.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    batch.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    batch.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   }
 
   // Transmission for the direct sound path. Use the retained polygons rather
@@ -434,7 +398,7 @@ export class GlassWindow {
     }
     for (const s of this.shards) {
       if (s.isStatic) continue;
-      if (s.age < 0.12) s.age += dt;
+      if (s.age < glassRules.minSplitAge) s.age += dt;
       if (speed < 0.2 && s.body.isSleeping()) continue;
       const p = s.body.translation();
       if (p.y > 0.35) continue;

@@ -1,3 +1,4 @@
+import { glassRules, openingRadius } from './GlassRules.ts';
 import * as THREE from 'three';
 
 type Point = THREE.Vector2;
@@ -39,7 +40,7 @@ function split(poly: Polygon, origin: Point, angle: number): Polygon[] {
       sides[1].push(p);
     }
   });
-  if (sides.some(side => THREE.ShapeUtils.area(side) < 0.00022)) return [poly];
+  if (sides.some(side => THREE.ShapeUtils.area(side) < glassRules.minChildArea)) return [poly];
   return sides;
 }
 
@@ -129,7 +130,7 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
 
   // Stagger short cross-cracks between spokes outside the punch-through zone.
   // They share the attached batch and do not add bodies to the initial spray.
-  const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61);
+  const radius = openingRadius(speed);
   function branch(poly: Polygon, pivot: Point, angle: number) {
     if (!cutsLeft) return [poly];
     const halves = split(poly, pivot, angle);
@@ -189,7 +190,7 @@ function connect(branched: Polygon[], width: number, height: number): Pattern {
           if (!edge) return;
           const [a, b] = edge;
           seams.push({ a, b, left, right });
-          if (a.distanceTo(b) >= 0.006) {
+          if (a.distanceTo(b) >= glassRules.minBridge) {
             f.neighbors.push(right);
             g.neighbors.push(left);
           }
