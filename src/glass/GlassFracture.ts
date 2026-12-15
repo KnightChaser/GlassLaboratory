@@ -72,18 +72,28 @@ function fragment(vertices: Polygon, width?: number, height?: number): Fragment 
 
 // Split the actual outline in its original pane coordinates so UVs survive
 // every generation. Move edge contacts inward enough to avoid needle slivers.
-export function subdivide(parent: Fragment, hit: Point, speed: number): Fragment[] {
+export function subdivide(parent: Fragment, hit: Point, speed: number, maxPieces = 4): Fragment[] {
   const pivot = hit.clone().lerp(parent.center, 0.32);
   const phase = random(0, Math.PI);
   let pieces = [parent.vertices];
   const cuts = speed >= 3.6 && parent.area > 0.006 ? 2 : 1;
   for (let i = 0; i < cuts; i++) {
     const angle = phase + i * random(1.05, 2.08);
-    pieces = pieces.flatMap(poly => split(poly, pivot, angle));
+    let remaining = maxPieces - pieces.length;
+    pieces = pieces.flatMap(poly => {
+      if (!remaining) return [poly];
+      const halves = split(poly, pivot, angle);
+      remaining -= halves.length - 1;
+      return halves;
+    });
   }
   if (pieces.length === 1) pieces = split(parent.vertices, parent.center, phase + Math.PI / 2);
   return pieces.map(poly => fragment(poly));
 }
+
+// Leave room for fixed bodies even at the lowest total budget. Keep the
+// quadratic pane support graph bounded independently of loose debris.
+const maxPanePieces = 176;
 
 export function fracture(width: number, height: number, hit: Point, speed: number) {
   const origin = hit.clone().clamp(new THREE.Vector2(0.035, 0.035), new THREE.Vector2(width - 0.035, height - 0.035));
@@ -99,16 +109,18 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
   }
 
   const pieces: Polygon[] = [];
+  let cutsLeft = maxPanePieces - sectors.length;
   for (const sector of sectors) {
     const direction = sector.reduce((sum, p) => sum.add(p.clone().sub(origin).normalize()), new THREE.Vector2());
     const angle = direction.angle();
     direction.normalize();
     let outer = sector;
     // Closely spaced splinters give way to long blades and broken plates.
-    for (let r = random(0.07, 0.125); r < 3.9; r *= random(1.65, 2.45)) {
+    for (let r = random(0.07, 0.125); cutsLeft && r < 3.9; r *= random(1.65, 2.45)) {
       const cut = origin.clone().addScaledVector(direction, r);
       const halves = split(outer, cut, angle + random(-0.78, 0.78));
       if (halves.length === 1) continue;
+      cutsLeft--;
       pieces.push(halves[0]);
       outer = halves[1];
     }
@@ -118,19 +130,25 @@ export function fracture(width: number, height: number, hit: Point, speed: numbe
   // Stagger short cross-cracks between spokes outside the punch-through zone.
   // They share the attached batch and do not add bodies to the initial spray.
   const radius = THREE.MathUtils.clamp(0.13 + speed * 0.027, 0.2, 0.61);
+  function branch(poly: Polygon, pivot: Point, angle: number) {
+    if (!cutsLeft) return [poly];
+    const halves = split(poly, pivot, angle);
+    cutsLeft -= halves.length - 1;
+    return halves;
+  }
   const web = pieces.flatMap(poly => {
     const plate = fragment(poly);
     if (plate.area < 0.032 || poly.some(p => p.distanceTo(origin) < radius) ||
         Math.random() > 0.54 + energy * 0.18) return [poly];
     const radial = plate.center.clone().sub(origin).angle();
-    return split(poly, plate.center, radial + random(-0.48, 0.48));
+    return branch(poly, plate.center, radial + random(-0.48, 0.48));
   });
   // Branch across broad plates, leaving some long blades intact.
   const branched = web.flatMap(poly => {
     if (THREE.ShapeUtils.area(poly) < 0.105 || Math.random() > 0.66) return [poly];
     const pivot = poly.reduce((sum, p) => sum.add(p), new THREE.Vector2()).divideScalar(poly.length);
     const radial = pivot.clone().sub(origin).angle();
-    return split(poly, pivot, radial + Math.PI / 2 + random(-0.65, 0.65));
+    return branch(poly, pivot, radial + Math.PI / 2 + random(-0.65, 0.65));
   });
   return connect(branched, width, height);
 }
@@ -141,9 +159,9 @@ export type Pattern = { fragments: Fragment[]; seams: Seam[] };
 export function branchAt(pattern: Pattern, hit: Point, width: number, height: number): Pattern {
   const pieces = pattern.fragments.map(f => f.vertices);
   const phase = random(0, Math.PI);
-  for (let i = 0; i < 5 && pieces.length < 176; i++) {
+  for (let i = 0; i < 5 && pieces.length < maxPanePieces; i++) {
     const angle = phase + i * Math.PI / 5;
-    for (let j = pieces.length - 1; j >= 0 && pieces.length < 176; j--) {
+    for (let j = pieces.length - 1; j >= 0 && pieces.length < maxPanePieces; j--) {
       const vertices = pieces[j];
       const bounds = new THREE.Box2().setFromPoints(vertices);
       if (bounds.distanceToPoint(hit) > 0.12) continue;

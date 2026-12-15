@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // One translucent draw per batch. Fade out above the supporting surface so
 // the broad contact shadow never follows an airborne object up a wall.
 export class ContactShadows {
-  private readonly batch: THREE.InstancedMesh;
+  private batch: THREE.InstancedMesh;
   private readonly transform = new THREE.Object3D();
 
   constructor(scene: THREE.Scene, capacity: number) {
@@ -43,7 +43,20 @@ export class ContactShadows {
   }
 
   public add(position: THREE.Vector3, floor: number, width: number, depth: number, angle: number, alpha: number): void {
-    if (alpha <= 0 || this.batch.count >= this.batch.instanceMatrix.count) return;
+    if (alpha <= 0) return;
+    if (this.batch.count === this.batch.instanceMatrix.count) {
+      const old = this.batch;
+      this.batch = new THREE.InstancedMesh(old.geometry, old.material, old.count * 2);
+      this.batch.count = old.count;
+      this.batch.renderOrder = old.renderOrder;
+      this.batch.frustumCulled = false;
+      this.batch.instanceMatrix.array.set(old.instanceMatrix.array);
+      this.batch.setColorAt(0, new THREE.Color());
+      this.batch.instanceColor!.array.set(old.instanceColor!.array);
+      old.parent?.add(this.batch);
+      old.removeFromParent();
+      old.dispose();
+    }
     const index = this.batch.count++;
     this.transform.position.set(position.x, floor + 0.0015, position.z);
     this.transform.rotation.set(-Math.PI / 2, -angle, 0, 'YXZ');

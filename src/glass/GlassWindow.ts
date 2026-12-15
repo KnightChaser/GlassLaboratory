@@ -27,6 +27,17 @@ interface ActiveShard {
 }
 
 export class GlassWindow {
+  static readonly minBodies = 200;
+  static readonly maxBodies = 20_000;
+  private limit = 213;
+
+  get bodyLimit(): number { return this.limit; }
+  set bodyLimit(value: number) {
+    if (Number.isFinite(value)) {
+      this.limit = THREE.MathUtils.clamp(Math.round(value), GlassWindow.minBodies, GlassWindow.maxBodies);
+    }
+  }
+
   private readonly debris: DebrisBatch;
   private layoutDirty = false;
   private readonly axis = new THREE.Vector3();
@@ -215,9 +226,10 @@ export class GlassWindow {
 
   public breakLooseShard(handle: number, contact: THREE.Vector3, speed: number): boolean {
     const parent = this.shardByHandle.get(handle);
+    const available = this.limit - this.physics.world.bodies.len();
     // Do not fracture fresh children again in the same contact burst.
     if (!parent || parent.isStatic || parent.age < 0.12 || speed < 2.1 ||
-        parent.shape.area < 0.0012 || this.shards.length >= 192) return false;
+        parent.shape.area < 0.0012 || available <= 0) return false;
 
     const body = parent.body;
     const position = new THREE.Vector3().copy(body.translation());
@@ -225,8 +237,8 @@ export class GlassWindow {
     const rotation = new THREE.Quaternion(r.x, r.y, r.z, r.w);
     const local = contact.clone().sub(position).applyQuaternion(rotation.clone().invert());
     const hit = parent.shape.center.clone().add(new THREE.Vector2(local.x, local.y));
-    const pieces = subdivide(parent.shape, hit, speed);
-    if (pieces.length < 2 || this.shards.length + pieces.length - 1 > 192) return false;
+    const pieces = subdivide(parent.shape, hit, speed, available + 1);
+    if (pieces.length < 2 || pieces.length - 1 > available) return false;
 
     const velocity = new THREE.Vector3().copy(body.linvel());
     const spin = new THREE.Vector3().copy(body.angvel());
