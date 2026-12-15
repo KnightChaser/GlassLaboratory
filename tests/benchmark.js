@@ -1,3 +1,4 @@
+import { seeded, replay } from './replay.mjs';
 import * as T from 'three';
 import {PhysicsWorld} from '../src/physics/PhysicsWorld';
 import {GlassWindow} from '../src/glass/GlassWindow';
@@ -40,11 +41,19 @@ function home() {
   step(60);
   draw();
 }
-function seeded(fn) {
-  const previous = Math.random;
-  let seed = 1007;
-  Math.random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  try { fn(); } finally { Math.random = previous; }
+function replayHits() {
+  const run = () => {
+    home();
+    const result = replay(step, (x,y,speed) => glass.strike(new T.Vector3(x,y,point.z), speed));
+    const snapshot = glass.shards.map(s => [s.shape.area, s.isStatic, ...Object.values(s.body.linvel())]);
+    step(120);
+    draw();
+    log(result.join(' ')+' / '+snapshot.length+' pieces');
+    return JSON.stringify([result,snapshot,glass.shards.map(s=>s.isStatic)]);
+  };
+  const first = run();
+  if (!glass.isShattered || first !== run()) throw Error('Replay mismatch');
+  log('Replay matched across reset');
 }
 const memory = () => [physics.world.bodies.len(),physics.world.colliders.len(),renderer.info.memory.geometries,
   renderer.info.memory.textures,renderer.info.programs.length].join('/');
@@ -228,7 +237,7 @@ function resize() {
   draw();
 }
 home();
-for(const [id,fn] of Object.entries({budget,probe,compare,reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+for(const [id,fn] of Object.entries({replayHits,budget,probe,compare,reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
   const button = document.getElementById(id);
   button.disabled=false;
   button.onclick=async()=>{
