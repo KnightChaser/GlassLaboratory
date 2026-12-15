@@ -139,6 +139,7 @@ async function bootstrap(): Promise<void> {
       controller.throwCharge
     );
 
+    glassWindow.reflect(renderer, camera, extinguisher.group, now);
     renderer.render(scene, camera);
   }
 

@@ -6,6 +6,7 @@ import { WINDOW_SPEC } from '../scene/RoomBuilder';
 import { extrude, fracture, Fragment, subdivide, supported } from './GlassFracture';
 
 import { DebrisBatch } from './DebrisBatch';
+import { PaneReflection } from './PaneReflection';
 import { PaneSupport } from './PaneSupport';
 import { PaneDamage } from './PaneDamage';
 
@@ -32,6 +33,8 @@ export class GlassWindow {
   private readonly shadows: ContactShadows;
   private readonly scene: THREE.Scene;
   private readonly physics: PhysicsWorld;
+  private readonly reflection: PaneReflection;
+  private readonly excluded: THREE.Material[];
   private readonly glassMat: THREE.MeshPhysicalMaterial;
   private readonly edgeMat: THREE.MeshPhysicalMaterial;
 
@@ -86,18 +89,28 @@ export class GlassWindow {
 
     this.edgeMat = new THREE.MeshPhysicalMaterial({
       color: '#c4e0d8',
-      transmission: 0.65,
-      thickness: 0.032,
+      transmission: 0.79,
+      thickness: 0.019,
       ior: 1.52,
       roughness: 0.14,
       metalness: 0.0,
-      envMapIntensity: 1.15,
+      envMapIntensity: 0.78,
     });
 
-    this.debris = new DebrisBatch(scene, [this.glassMat, this.edgeMat]);
+    const loose = this.glassMat.clone();
+    loose.onBeforeCompile = this.glassMat.onBeforeCompile;
+    this.reflection = new PaneReflection(this.glassMat);
+    this.excluded = [this.glassMat, loose, this.edgeMat, this.cracks.material];
+    this.debris = new DebrisBatch(scene, [loose, this.edgeMat]);
     this.attached = new THREE.Mesh(new THREE.BufferGeometry(), [this.glassMat, this.edgeMat]);
     this.attached.receiveShadow = true;
     this.createIntactPane();
+  }
+
+  public reflect(renderer: THREE.WebGLRenderer, camera: THREE.Camera, tank: THREE.Object3D, now: number): void {
+    if (this.intactMesh || this.attached.visible) {
+      this.reflection.update(renderer, this.scene, camera, tank, this.excluded, now);
+    }
   }
 
   private createIntactPane(): void {
