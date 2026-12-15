@@ -23,6 +23,15 @@ button.onclick = async () => {
   audio.init();
   await audio.ctx.resume();
   for (let i = 0; !audio.extMedBuffer && i < 100; i++) await wait(100);
+  const clips = [...audio.footstepBuffers,...audio.shatterBuffers,...audio.debrisBuffers,
+    audio.extLightBuffer,audio.extMedBuffer,audio.extHeavyBuffer,audio.extHandlingBuffer,
+    audio.glassHitBuffer,audio.whooshBuffer,audio.whooshHeavyBuffer,audio.convolver.buffer];
+  if (clips.filter(Boolean).length !== 18 || !audio.roomToneStarted) {
+    log('Missing audio buffers');
+    button.disabled = false;
+    return;
+  }
+  log('19 recordings decoded');
   audio.updateListener(camera);
   const meter = audio.ctx.createAnalyser();
   audio.masterGain.connect(meter);
@@ -58,6 +67,28 @@ button.onclick = async () => {
   pane.reset();
   log(path());
   audio.masterGain.disconnect(meter);
+  for (const sprint of [false,false,true,true]) {
+    audio.playFootstep(sprint);
+    await wait(340);
+  }
+  for (const charge of [0.2,0.9]) {
+    audio.playThrow(charge);
+    await wait(400);
+    audio.playExtinguisherImpact(point,charge*9,'wood',charge*54);
+    await wait(650);
+  }
+  // Audition both replacement shatters through the game's normal mix.
+  const originals = audio.shatterBuffers;
+  try {
+    for (const clip of originals.slice(2,4)) {
+      audio.shatterBuffers = [clip];
+      audio.playShatter(point,9);
+      await wait(1550);
+      audio.previous.delete(audio.shatterBuffers);
+    }
+  } finally {
+    audio.shatterBuffers = originals;
+  }
   log('done');
   button.disabled = false;
 };
