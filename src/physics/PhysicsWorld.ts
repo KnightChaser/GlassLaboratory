@@ -16,6 +16,7 @@ export interface SurfaceMotion {
 }
 
 export interface CollisionImpact {
+  direction: THREE.Vector3;
   surface: Surface;
   impulse: number;
   point: THREE.Vector3;
@@ -248,7 +249,8 @@ export class PhysicsWorld {
           const inverseMass = a.invMass() + b.invMass();
           const impulse = measured > 0 ? measured : speed / Math.max(inverseMass, 1e-6);
           const surface = this.surfaces.get(t1 === 'world' ? h1 : h2) ?? 'glass';
-          const impact = { point, speed, impulse, surface };
+          const direction = this.velocityAt(t2 === 'extinguisher' ? b : a, point).normalize();
+          const impact = { point, speed, impulse, surface, direction };
           const fire = () => {
             if (other === 'glass_pane') this.callbacks.onExtinguisherGlassImpact?.(impact);
             else if (other === 'world') this.callbacks.onExtinguisherImpact?.(impact);

@@ -7,7 +7,7 @@ export interface Fragment {
   vertices: Polygon;
   center: Point;
   area: number;
-  framed: boolean;
+  frameLength: number;
   neighbors: number[];
 }
 
@@ -59,15 +59,15 @@ function sharedEdge(a: Point, b: Point, c: Point, d: Point): Point[] | undefined
 function fragment(vertices: Polygon, width?: number, height?: number): Fragment {
   const center = new THREE.Vector2();
   const area = THREE.ShapeUtils.area(vertices);
-  let framed = false;
+  let frameLength = 0;
   vertices.forEach((a, i) => {
     const b = vertices[(i + 1) % vertices.length];
     center.addScaledVector(a.clone().add(b), a.cross(b) / (6 * area));
     if (width !== undefined && height !== undefined && a.distanceTo(b) > 0.004 && (
       (a.x === b.x && (a.x === 0 || a.x === width)) ||
-      (a.y === b.y && (a.y === 0 || a.y === height)))) framed = true;
+      (a.y === b.y && (a.y === 0 || a.y === height)))) frameLength += a.distanceTo(b);
   });
-  return { vertices, center, area, framed, neighbors: [] };
+  return { vertices, center, area, frameLength, neighbors: [] };
 }
 
 // Split the actual outline in its original pane coordinates so UVs survive
@@ -185,7 +185,7 @@ function connect(branched: Polygon[], width: number, height: number): Pattern {
 export function supported(fragments: Fragment[], loose: Set<number>): Set<number> {
   const connected = new Set<number>();
   fragments.forEach((f, i) => {
-    if (f.framed && !loose.has(i)) connected.add(i);
+    if (f.frameLength > 0 && !loose.has(i)) connected.add(i);
   });
   // Set iteration visits newly added neighbors too.
   for (const i of connected) {
