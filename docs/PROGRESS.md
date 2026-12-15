@@ -74,3 +74,7 @@ Kept existing recordings and shortened thud tails to avoid false bounces. Limite
 ## Goal 13 — Structural refinement
 
 The seeded 13 m/s angled strike left 87 pieces attached. After one second 74 remained, with attached area down from 6.606 to 5.610 square metres. At two seconds the count held and no loose centres remained within 2 cm of the pane above 0.85 m. Three 4.19 m/s solver contacts still produced two cracks then a break. Nine Node tests passed.
+
+## Goal 14 — Optical refinement
+
+Verified moving reflections, grazing glass, settled shards, varied courtyard bays and matte rear trim at 480 × 270 and 960 × 540. The final 960 × 540 comparison measured median/p95 frame intervals of 4.3/16.6 ms with environment lighting alone and 4.4/16.8 ms with planar reflections over 60 samples each. Browser scheduling varies. The probe normally refreshes at most 30 times per second and omits glass to avoid recursive rendering. Build and nine tests passed.

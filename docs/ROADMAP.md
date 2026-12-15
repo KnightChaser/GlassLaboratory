@@ -2,7 +2,7 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-**Next session — start with Goal 14.** Goals 10 through 13 are implemented. Keep the diagnostics below for future comparisons.
+**Next session — start with Goal 15.** Goals 10 through 14 are implemented. Keep the diagnostics below for future comparisons.
 
 ## 10 — Progressive glass damage (complete)
 
@@ -32,9 +32,9 @@ Contact speed, impulse and material shape recorded impacts. Slip and rolling dri
 
 Shared seam length, orientation, frame contact and accumulated damage limit the weight each path supports. Disconnected glass releases immediately. Overloaded regions release after 0.10–0.65 seconds. In /tests/benchmark.html choose Angled strike and advance twice to inspect clearance. Strengths and the 0.24 m/s separation speed are gameplay approximations.
 
-## 14 — Optical refinement
+## 14 — Optical refinement (implemented)
 
-Inspect overlapping transmissive layers, grazing edges and reflected moving objects. Compare a local reflection probe against the existing environment map only if affordable. Check contact shading, repeated exterior bays and the rear corner at multiple resolutions.
+Intact and retained glass use a cached 320 × 202 planar reflection. Detached glass retains environment reflections. Contact shading now appears through glass. Check Reflection, Probe, Grazing, Overlap, Rear, Resolution and Compare in /tests/benchmark.html. Stacked shards still share one transmission image and cannot refract each other.
 
 ## 15 — Release preparation
 
