@@ -159,6 +159,8 @@ canvas {
 }
 
 .start-card {
+  max-height: 94vh;
+  overflow-y: auto;
   width: min(440px, 90vw);
   padding: 28px 30px;
   border-radius: 16px;

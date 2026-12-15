@@ -49,14 +49,16 @@ export class HUD {
         </p>
         <div class="controls-grid">
           <span class="key-badge">W A S D</span><span>Walk (Shift to sprint)</span>
-          <span class="key-badge">Mouse</span><span>Look around</span>
+          <span class="key-badge">Mouse</span><span>Look around · Esc pauses</span>
           <span class="key-badge">Click / E</span><span>Pick up fire extinguisher</span>
           <span class="key-badge">Hold Click</span><span>Charge throw &amp; release</span>
           <span class="key-badge">Right-Click / G</span><span>Drop gently</span>
           <span class="key-badge">F</span><span>Retrieve extinguisher</span>
           <span class="key-badge">R</span><span>Reset room</span>
+          <span class="key-badge">M</span><span>Mute / unmute</span>
           <span class="key-badge">F3 / F4</span><span>Debug stats / collider outlines</span>
         </div>
+        <p class="subtitle">Without mouse lock, move freely to look. Hold Alt to recenter.</p>
         <button class="start-cta" id="btn-start">Click to Enter Laboratory</button>
       </div>
     `;
