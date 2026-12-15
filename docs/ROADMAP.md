@@ -2,7 +2,7 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-**Release candidate prepared locally.** Publication is pending asset clearance. See [credits](../CREDITS.md).
+**Release candidate prepared locally.** Runtime media now uses CC0 sources. See [credits](../CREDITS.md).
 
 ## 10 — Progressive glass damage (complete)
 
@@ -40,6 +40,6 @@ Intact and retained glass use a cached 320 × 202 planar reflection. Detached gl
 
 Engineering checks passed. Run npm ci in a fresh checkout and npm run check with Node 22.16 or newer. Preview with npm run preview and check entry, mouse look, F recovery, R reset, M mute and F3/F4. The development server provides /tests/benchmark.html and /tests/audio.html. Replay compares seeded impacts, initial shard velocities and attachment across reset. It does not record player input.
 
-Before publishing, resolve glass_smudges.jpg and the Pixabay records and packaging. Keep the attribution for shatter_4.wav and replace it or secure permission for commercial use. Preserve CREDITS.md and licenses/ in the build. Confirm speaker and headphone balance on target hardware.
+Use a clean build or a source snapshot without Git history. Older commits contain superseded assets. Preserve CREDITS.md and licenses/ in the build. Confirm speaker and headphone balance on target hardware.
 
-The application, Three.js and Rapier now cache separately. Both engines are needed at startup. Vite still warns about the two large vendor chunks, including embedded physics WASM. The 73.6 MB of local media dominates total distribution size.
+The application, Three.js and Rapier now cache separately. Both engines are needed at startup. Vite still warns about the two large vendor chunks, including embedded physics WASM. The 69.8 MB of local media dominates total distribution size.

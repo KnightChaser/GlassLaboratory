@@ -39,4 +39,4 @@ Fixed and sleeping bodies count. Lowering the cap preserves debris and blocks fu
 
 ## Asset Credits
 
-The local build includes recorded audio and external materials. Review [credits and unresolved rights](./CREDITS.md) before publication. See [release checks](./docs/ROADMAP.md#15--release-preparation) for browser diagnostics. Serve the build from the site root because asset URLs begin with /assets/.
+All current media uses [documented CC0 sources](./CREDITS.md). The production check verifies the reviewed media hashes. Older Git history includes replaced media. Distribute a clean build or current source snapshot. See [release checks](./docs/ROADMAP.md#15--release-preparation) for browser diagnostics. Serve the build from the site root because asset URLs begin with /assets/.

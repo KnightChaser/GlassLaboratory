@@ -81,4 +81,8 @@ Verified moving reflections, grazing glass, settled shards, varied courtyard bay
 
 ## Goal 15 — Release preparation
 
-Centralized impact rules and extracted attached geometry. Removed unused Delaunay packages. npm run check passed 12 tests, the build, 34 asset comparisons and three notices. The browser replay produced 142 pieces twice. The collision series broke on the third 4.19 m/s strike. The budget sequence retained 7.1013 m². Across 30 resets, sampled counts stayed at 22 bodies, 23 colliders, 33 geometries, 31 textures and 30 programs. The production preview loaded with debug controls. Publication remains pending as described in CREDITS.md.
+Centralized impact rules and extracted attached geometry. Removed unused Delaunay packages. npm run check passed 12 tests, the build, 34 asset comparisons and three notices. The browser replay produced 142 pieces twice. The collision series broke on the third 4.19 m/s strike. The budget sequence retained 7.1013 m². Across 30 resets, sampled counts stayed at 22 bodies, 23 colliders, 33 geometries, 31 textures and 30 programs. The production preview loaded with debug controls. Asset review continued below.
+
+## CC0 media replacement
+
+Replaced the old smudge map and twelve audio files. The browser decoded 19 recordings. Reflection, grazing, replay and overlap checks passed. The release check now verifies the 34 reviewed media files in both source and build against docs/media-sha256.json.
