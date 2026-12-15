@@ -28,7 +28,10 @@ function step(n) {
   tank.syncFromPhysics();
   glass.syncFromPhysics();
 }
-function draw() { renderer.render(scene,camera); }
+function draw() {
+  glass.reflect(renderer,camera,tank.group,performance.now());
+  renderer.render(scene,camera);
+}
 function home() {
   glass.reset();
   tank.reset();
@@ -151,11 +154,38 @@ function view(x,y,z,u,v,w) {
   camera.lookAt(u,v,w);
   draw();
 }
+let side = -1;
 function reflect() {
+  side *= -1;
   home();
-  tank.body.setTranslation(new T.Vector3(.32,1.48,-2.6),true);
+  tank.body.setTranslation(new T.Vector3(side*.32,1.48,-2.6),true);
   tank.syncFromPhysics();
   view(-.55,1.6,-1.55,0,1.65,-3.24);
+}
+async function compare() {
+  reflect();
+  for (const local of [false,true]) {
+    const times = [];
+    let last = await frame();
+    for (let i=0;i<70;i++) {
+      tank.group.position.x = .3 + .45*Math.sin(i*.09);
+      if (local) draw();
+      else {
+        glass.reflection.active.value = false;
+        renderer.render(scene,camera);
+      }
+      const now = await frame();
+      if (i >= 10) times.push(now-last);
+      last = now;
+    }
+    times.sort((a,b)=>a-b);
+    log((local?'planar':'HDRI')+' median/p95 '+times[29].toFixed(1)+'/'+times[56].toFixed(1));
+  }
+}
+function probe() {
+  const preview = new T.Scene();
+  preview.background = glass.reflection.target.texture;
+  renderer.render(preview,camera);
 }
 function pile() {
   home();
@@ -172,7 +202,7 @@ function resize() {
   draw();
 }
 home();
-for(const [id,fn] of Object.entries({reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+for(const [id,fn] of Object.entries({probe,compare,reflect,pile,resize,graze:()=>view(2.55,1.6,-2.84,0,1.7,-3.24),rear:()=>view(1.5,1.55,1.1,3.6,.92,3.2),angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
   const button = document.getElementById(id);
   button.disabled=false;
   button.onclick=async()=>{
