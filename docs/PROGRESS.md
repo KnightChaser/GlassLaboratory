@@ -1,6 +1,6 @@
 # Glass Laboratory — Progress Log
 
-## Completed
+## Historical notes for Goals 01–06
 - **Core Sandbox**: Three.js + Rapier3D (`@dimforge/rapier3d-compat`) + `d3-delaunay` Voronoi glass fracture + Web Audio API.
 - **External Environment & PBR Textures**:
   - Integrated `urban_courtyard_4k.exr` via `EXRLoader` for realistic IBL reflections and exterior backdrop.
@@ -51,7 +51,7 @@ Run the physics checks with `node --experimental-strip-types --test tests/physic
 
 ## Secondary debris fracture
 
-Direct extinguisher strikes at 2.1 m/s or faster can split loose shards of at least 12 cm². Fresh pieces have a 120 ms grace period. Subdivision stops at 192 total pieces per pane. Breaks pair a short shatter and thud at one audio timestamp. Ordinary clinks use debris recordings only. Additional cross-cracks share the attached glass batch.
+Direct extinguisher strikes at 2.1 m/s or faster can split loose shards of at least 12 cm². Fresh pieces have a 120 ms grace period. The later F3 budget defaults to 213 total bodies, including 21 non-glass bodies. Breaks pair a short shatter and thud at one audio timestamp. Ordinary clinks use debris recordings only. Additional cross-cracks share the attached glass batch.
 
 Browser checks covered gentle and hard drops, subsequent pane damage and reset. Run both suites with Node 22.6+ using `node --experimental-strip-types --test tests/physics.mjs tests/fracture.mjs`.
 
@@ -78,3 +78,7 @@ The seeded 13 m/s angled strike left 87 pieces attached. After one second 74 rem
 ## Goal 14 — Optical refinement
 
 Verified moving reflections, grazing glass, settled shards, varied courtyard bays and matte rear trim at 480 × 270 and 960 × 540. The final 960 × 540 comparison measured median/p95 frame intervals of 4.3/16.6 ms with environment lighting alone and 4.4/16.8 ms with planar reflections over 60 samples each. Browser scheduling varies. The probe normally refreshes at most 30 times per second and omits glass to avoid recursive rendering. Build and nine tests passed.
+
+## Goal 15 — Release preparation
+
+Centralized impact rules and extracted attached geometry. Removed unused Delaunay packages. npm run check passed 12 tests, the build, 34 asset comparisons and three notices. The browser replay produced 142 pieces twice. The collision series broke on the third 4.19 m/s strike. The budget sequence retained 7.1013 m². Across 30 resets, sampled counts stayed at 22 bodies, 23 colliders, 33 geometries, 31 textures and 30 programs. The production preview loaded with debug controls. Publication remains pending as described in CREDITS.md.

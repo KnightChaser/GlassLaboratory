@@ -1,20 +1,20 @@
 # Glass Laboratory
 
-A realistic, playable first-person 3D glass destruction sandbox built with TypeScript, Vite, Three.js, Rapier3D (`@dimforge/rapier3d-compat`), `d3-delaunay`, and the Web Audio API.
+A realistic, playable first-person 3D glass destruction sandbox built with TypeScript, Vite, Three.js, Rapier3D (`@dimforge/rapier3d-compat`), and the Web Audio API.
 
 ## Launch Instructions
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://localhost:5173` in a desktop web browser.
 
-For a production build:
+Use Node 22.16 or newer for the test suite. To run the tests, build, verify the distribution and preview it locally, run
 
 ```bash
-npm run build
+npm run check
 npm run preview
 ```
 
@@ -25,7 +25,8 @@ npm run preview
 - **Click / E**: Pick up the fire extinguisher
 - **Hold Left-Click**: Charge throw & release to throw
 - **Right-Click / G**: Drop gently
-- **R**: Reset the room
+- **F** retrieves the extinguisher and resets the player while preserving damage and debris.
+- **R** resets the room and clears all glass damage.
 - **M**: Toggle audio mute
 - **F3** toggles FPS, frame time, movable bodies (awake and sleeping), physics totals, extinguisher state and camera position.
 - **F4** independently toggles Rapier collider outlines and body axes through surfaces. Decorative meshes without colliders are excluded. Both overlays start off and survive room resets.
@@ -38,4 +39,4 @@ Fixed and sleeping bodies count. Lowering the cap preserves debris and blocks fu
 
 ## Asset Credits
 
-See [CREDITS.md](./CREDITS.md) for the CC0 HDRI environment map and procedural texture/audio details.
+The local build includes recorded audio and external materials. Review [credits and unresolved rights](./CREDITS.md) before publication. See [release checks](./docs/ROADMAP.md#15--release-preparation) for browser diagnostics. Serve the build from the site root because asset URLs begin with /assets/.

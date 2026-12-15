@@ -2,7 +2,7 @@
 
 Keep the single room, extinguisher, recorded audio, recovery and reset. Commit changes locally. See [Progress](PROGRESS.md) for earlier decisions and [Guidelines](GUIDELINES.md) for verification.
 
-**Next session — start with Goal 15.** Goals 10 through 14 are implemented. Keep the diagnostics below for future comparisons.
+**Release candidate prepared locally.** Publication is pending asset clearance. See [credits](../CREDITS.md).
 
 ## 10 — Progressive glass damage (complete)
 
@@ -12,7 +12,7 @@ A tap below 1.15 m/s gives contact audio. Stronger hits grow cracks along actual
 
 Convex triangle fans replace general extrusion. Loose faces and edges share two draws. Sleeping transforms and unchanged shadow batches skip updates. Idle collision steps skip sorting.
 
-Run npm run dev and open /tests/benchmark.html. Use Benchmark, then 300 frames, then 30 resets. Collision series launches the extinguisher through Rapier. The stress fixture directly subdivides loose glass. Use Node 22.6+ for node --experimental-strip-types --test tests/damage.mjs tests/fracture.mjs tests/physics.mjs.
+Run npm run dev and open /tests/benchmark.html. Use Benchmark, then 300 frames, then 30 resets. Collision series launches the extinguisher through Rapier. The stress fixture directly subdivides loose glass. Use npm test for the current regression suite.
 
 | 480 × 270 browser fixture | Before | After |
 |---|---:|---:|
@@ -38,4 +38,8 @@ Intact and retained glass use a cached 320 × 202 planar reflection. Detached gl
 
 ## 15 — Release preparation
 
-Synchronize controls (F recovery and button-free fallback), asset notes and guidelines. Consolidate thresholds, separate geometry from lifecycle code where useful and add deterministic replay and regression coverage. Review the Vite chunk warning and verify redistribution rights for audio, metal, smudges and supplied copies before publication.
+Engineering checks passed. Run npm ci in a fresh checkout and npm run check with Node 22.16 or newer. Preview with npm run preview and check entry, mouse look, F recovery, R reset, M mute and F3/F4. The development server provides /tests/benchmark.html and /tests/audio.html. Replay compares seeded impacts, initial shard velocities and attachment across reset. It does not record player input.
+
+Before publishing, resolve glass_smudges.jpg and the Pixabay records and packaging. Keep the attribution for shatter_4.wav and replace it or secure permission for commercial use. Preserve CREDITS.md and licenses/ in the build. Confirm speaker and headphone balance on target hardware.
+
+The application, Three.js and Rapier now cache separately. Both engines are needed at startup. Vite still warns about the two large vendor chunks, including embedded physics WASM. The 73.6 MB of local media dominates total distribution size.
