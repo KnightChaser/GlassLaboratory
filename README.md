@@ -27,6 +27,8 @@ npm run preview
 - **Right-Click / G**: Drop gently
 - **R**: Reset the room
 - **M**: Toggle audio mute
+- **F3** toggles FPS, frame time, movable bodies (awake and sleeping), physics totals, extinguisher state and camera position.
+- **F4** independently toggles Rapier collider outlines and body axes through surfaces. Decorative meshes without colliders are excluded. Both overlays start off and survive room resets.
 
 ## Asset Credits
 
