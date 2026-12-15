@@ -133,8 +133,21 @@ function strike(speed, x=0) {
   draw();
   log(result+' segments '+(glass.cracks.parent ? glass.cracks.geometry.attributes.position?.count ?? 0 : 0)/(glass.isShattered?4:2)+' bodies '+physics.world.bodies.len());
 }
+function reportSupport() {
+  const retained = glass.shards.filter(s => s.isStatic);
+  const lodged = glass.shards.filter(s => !s.isStatic && Math.abs(s.mesh.position.z - point.z) < .02 && s.mesh.position.y > .85);
+  log('loose near pane '+lodged.length);
+  log('attached '+retained.length+' area '+retained.reduce((sum,s)=>sum+s.shape.area,0).toFixed(3));
+  draw();
+}
+function angled() {
+  home();
+  seeded(()=>glass.shatter(point,13,new T.Vector3(.6,0,-.8)));
+  step(8);
+  reportSupport();
+}
 home();
-for(const [id,fn] of Object.entries({throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
+for(const [id,fn] of Object.entries({angled,settle:()=>{step(120);reportSupport()},throws,stress:()=>sample("extended",300),run:benchmark,cycles:resets,tap:()=>strike(.6),hit:()=>strike(4.2),far:()=>strike(9,1),reset:home})){
   const button = document.getElementById(id);
   button.disabled=false;
   button.onclick=async()=>{
